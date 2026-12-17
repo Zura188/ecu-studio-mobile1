@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Ikon sederhana buatan sendiri: grid mapping dengan satu sel menyala. -->
+    <path android:fillColor="#FFB020" android:pathData="M34,34h14v14h-14z" />
+    <path android:fillColor="#5C6370" android:pathData="M50,34h14v14h-14z" />
+    <path android:fillColor="#5C6370" android:pathData="M66,34h14v14h-14z" />
+    <path android:fillColor="#5C6370" android:pathData="M34,50h14v14h-14z" />
+    <path android:fillColor="#FFB020" android:pathData="M50,50h14v14h-14z" />
+    <path android:fillColor="#5C6370" android:pathData="M66,50h14v14h-14z" />
+    <path android:fillColor="#5C6370" android:pathData="M34,66h14v14h-14z" />
+    <path android:fillColor="#5C6370" android:pathData="M50,66h14v14h-14z" />
+    <path android:fillColor="#FFB020" android:pathData="M66,66h14v14h-14z" />
+</vector>

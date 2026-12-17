@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Tema platform (tanpa AppCompat) agar dependensi minimal; tampilan sebenarnya dirender Compose. -->
+    <style name="Theme.EcuStudio" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/ecu_bg</item>
+        <item name="android:statusBarColor">@color/ecu_bg</item>
+        <item name="android:navigationBarColor">@color/ecu_bg</item>
+    </style>
+</resources>
