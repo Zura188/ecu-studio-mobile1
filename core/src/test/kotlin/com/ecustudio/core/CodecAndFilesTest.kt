@@ -165,6 +165,7 @@ class CodecAndFilesTest {
         assertFalse(fm.saveWorkingCopy(sha, bytes(63)).ok)
         assertFalse(fm.saveWorkingCopy(Hashing.sha256Hex(bytes(5)), bytes(5)).ok)
         assertFailsWith<IllegalArgumentException> { fm.verify("../../etc/passwd") }
+        Unit // Pastikan method @Test mengembalikan Unit untuk JUnit 4.
     }
 
     @Test
@@ -227,5 +228,6 @@ class CodecAndFilesTest {
         assertTrue(d.trimEnd().endsWith("ABC.."))
         assertNotNull(d.lines().firstOrNull())
         assertFailsWith<IllegalArgumentException> { HexDump.format(ByteArray(2), 5) }
+        Unit // Pastikan method @Test mengembalikan Unit untuk JUnit 4.
     }
 }
