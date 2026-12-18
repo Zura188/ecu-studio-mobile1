@@ -189,12 +189,12 @@ private fun HexPanel(vm: AppViewModel, d: FileDetail, workingPresent: Boolean) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(
                 selected = d.source == HexSource.ORIGINAL,
-                onClick = { vm.setHexSource(HexSource.ORIGINAL) },
+                onClick = { vm.updateHexSource(HexSource.ORIGINAL) },
                 label = { Text("Original") }
             )
             FilterChip(
                 selected = d.source == HexSource.WORKING,
-                onClick = { vm.setHexSource(HexSource.WORKING) },
+                onClick = { vm.updateHexSource(HexSource.WORKING) },
                 enabled = workingPresent,
                 label = { Text("Salinan kerja") }
             )
