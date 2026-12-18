@@ -401,7 +401,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         refreshDetail()
     }
 
-    fun setHexSource(source: HexSource) {
+    fun updateHexSource(source: HexSource) {
         hexSource = source
         hexOffset = 0
         refreshDetail()
