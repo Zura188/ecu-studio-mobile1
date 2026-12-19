@@ -757,7 +757,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 connState = s
                 if (s.mode == SessionMode.ADAPTER_LINK_ONLY) startRx()
                 say(s.message)
-                logComm(if (s.mode == SessionMode.ADAPTER_LINK_ONLY) CommLevel.INFO else CommLevel.ERROR, s.message)
+                logComm(if (s.mode == SessionMode.ADAPTER_LINK_ONLY) CommLevel.INFO else CommLevel.ERROR, s.message ?: "Status koneksi: ${s.mode}")
             }
         }
     }
@@ -783,7 +783,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             withContext(Dispatchers.Main) {
                 connState = s
                 say(s.message)
-                logComm(if (s.mode == SessionMode.ECU_REAL) CommLevel.INFO else CommLevel.WARN, s.message)
+                logComm(if (s.mode == SessionMode.ECU_REAL) CommLevel.INFO else CommLevel.WARN, s.message ?: "Status koneksi: ${s.mode}")
             }
         }
     }
