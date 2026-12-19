@@ -88,7 +88,7 @@ aplikasi lama dulu. Data lokal ikut terhapus, jadi ekspor backup dan mapping yan
 ## 6. Memeriksa APK hasil build
 
 Bila Anda punya Android SDK: `aapt2 dump badging app-debug.apk` harus menampilkan `package: name='com.ecustudio.mobile'`,
-`versionName='0.1.1-fase1'`, `sdkVersion:'26'`, `targetSdkVersion:'36'`, dan izin `BLUETOOTH_CONNECT`
+`versionName='0.2.0-fase2'`, `sdkVersion:'26'`, `targetSdkVersion:'36'`, dan izin `BLUETOOTH_CONNECT`
 (plus `BLUETOOTH` dan `BLUETOOTH_ADMIN` yang hanya berlaku sampai Android 11). **Tidak boleh** ada izin `INTERNET`.
 
 ## 7. Setelah terpasang

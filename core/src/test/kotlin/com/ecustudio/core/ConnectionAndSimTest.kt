@@ -180,6 +180,9 @@ class ConnectionAndSimTest {
             assertTrue(s.values.getValue("rpm") in 1500.0..6000.0)
             assertTrue(s.values.getValue("tps") in 0.0..100.0)
             assertTrue(s.values.getValue("afr") in 12.0..14.8)
+            for (ch in SimLive.channels) {
+                assertEquals(com.ecustudio.core.sim.SensorStatus.OK, com.ecustudio.core.sim.SensorCheck.status(ch.id, s.values[ch.id]), "${ch.id} pada $t ms")
+            }
         }
     }
 

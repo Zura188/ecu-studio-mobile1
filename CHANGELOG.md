@@ -1,20 +1,55 @@
-## Patch USB OTG — 17 Desember 2026
-
-### Diperbaiki
-
-- `UsbCdcAcmDriver`: pengiriman bulk sekarang langsung gagal dengan pesan jelas bila `bulkTransfer` mengembalikan 0 byte, sehingga loop tidak dapat macet tanpa kemajuan. Pengiriman parsial positif tetap dilanjutkan sampai seluruh buffer terkirim.
-- Setup CDC-ACM sekarang melacak interface yang berhasil diklaim dan melepaskannya saat setup berikutnya gagal; koneksi USB selalu ditutup pada jalur kegagalan.
-- `SET_LINE_CODING` harus menerima seluruh 7 byte konfigurasi; respons parsial atau gagal ditolak. Nilai baud rate nol/negatif ditolak.
-
-### Diverifikasi
-
-- `tools/local-test/run-core-tests.sh`: 110 tes lulus, 0 gagal (Kotlin/JVM lokal).
-- Belum dapat memverifikasi kompilasi modul Android/APK maupun komunikasi fisik USB karena build Android belum dijalankan pada lingkungan dengan akses distribusi Gradle dan perangkat USB nyata.
-- Patch ini memperbaiki perilaku transport generik; bukan dukungan protokol ECU Honda dan bukan izin untuk melakukan flashing.
-
 # Changelog
 
 Format mengikuti urutan perubahan terbaru di atas. Versi aplikasi ada di `app/build.gradle.kts`.
+
+## 0.2.0-fase2
+
+Fokus: editor mapping profesional (pilihan blok), RPM Tester, live data/log/analisis, papan fitur 4 status, log
+komunikasi. **APK belum dibuat di lingkungan pengembangan** (Gradle/Android SDK tidak dapat diunduh di sana); kode
+`:app` yang baru belum pernah dikompilasi atau dijalankan di HP. Audit: [docs/AUDIT_FASE1.md](docs/AUDIT_FASE1.md).
+
+### Diadopsi dari ZIP perbaikan pengguna (17 Desember 2026)
+
+- `AppViewModel.setHexSource` → `updateHexSource` (menghilangkan JVM *platform declaration clash* dengan setter properti
+  `hexSource`); `FilesScreen` memanggil nama baru.
+- `CodecAndFilesTest`: tes `saveRejectsWrongSizeAndUnknownFile` (berbadan-ekspresi, berakhir `assertFailsWith`)
+  mengembalikan non-`void`, sehingga **ditolak JUnit 4** dan menggagalkan `:core:test` di GitHub Actions. Diperbaiki.
+- **Patch USB OTG** pada `UsbCdcAcmDriver`: kirim bulk berhenti dengan pesan bila 0 byte; transfer parsial positif
+  dilanjutkan; interface yang sudah diklaim dilepas dan koneksi ditutup bila setup gagal; `SET_LINE_CODING` harus
+  menerima 7 byte; baud nol/negatif ditolak. Belum diuji pada adapter fisik dan tidak menambah protokol ECU.
+
+### Ditambahkan
+
+- **Editor mapping:** `selectRect`, `invertSelection`, `beginBlock`/`dragBlock` (geser blok), `copySelection`/`paste`
+  (semua-atau-tidak-sama-sekali; ditolak bila melewati tepi), `resetSelectedToOriginal`, `interpolateSelected`;
+  `MapTable.setCells` dan `interpolate` (bilinear menurut nilai sumbu). `GridGeometry`/`GridHit` untuk pemetaan sentuhan.
+- **UI mapping:** mode **Ketuk / Rentang / Geser blok**, **Tambah ke pilihan**, `BlockGrid` (tabel dipaskan ke lebar
+  layar, satu penangan sentuhan), info sel terakhir disentuh dan ukuran blok, nilai pasti terisi otomatis untuk satu sel,
+  tombol Salin/Tempel/Reset sel/Interpolasi/Balik pilihan.
+- **RPM Tester** (`RpmTester`, `ActualRpm`, layar dengan tachometer Canvas); RPM ECU selalu "tidak tersedia"
+  (`BuildPolicy.ECU_LIVE_READ_IMPLEMENTED = false`).
+- **Live SIMULASI 11 kanal** (+ MAP, IAT, injector PW/duty, pengapian, beban), `SensorCheck` (kewajaran fisik umum),
+  panel status sensor, daftar parameter ECU asli "tidak tersedia".
+- **Analisis Log:** `LogPlayer`, `LogAnalysis` (statistik, perbandingan, nilai-terhadap-RPM), `AnalysisReport`, layar
+  putar ulang/grafik/bandingkan/catatan, ekspor laporan `.txt`.
+- **Log komunikasi** (`CommLog`) dengan ekspor, tombol **Sambungkan ulang adapter terakhir**, dan pemberitahuan bila
+  pembacaan adapter berhenti.
+- **Navigasi:** bilah bawah Dasbor · Mapping · RPM · Live · Koneksi; Idle, File, Database ECU, Status Fitur, Analisis
+  Log dibuka dari ubin Dasbor.
+- Dokumen baru: `docs/FITUR.md`, `docs/HARDWARE_SUPPORT.md`, `docs/TESTING.md`, `docs/AUDIT_FASE1.md`.
+
+### Diubah
+
+- `FeatureBoard`/`FeatureState` memakai skema IMPLEMENTED / SIMULASI / HARDWARE PENDING / UNSUPPORTED, dengan baris
+  fondasi tuning (Acceleration Enrichment, Decel Fuel Cut, Temperature Correction, Sensor Calibration) dan baris
+  UNSUPPORTED untuk BLE, FTDI/CH34x/CP210x, dan pengukuran daya.
+- `MiniRunner` menegakkan aturan JUnit 4 (kelas/method `public`, tanpa parameter, `void`); diverifikasi negatif.
+- `versionCode` 3, `versionName` 0.2.0-fase2.
+
+### Diverifikasi
+
+- 174 tes `:core` lulus (13 kelas) dengan Kotlin 2.0.21 dan 1.9.25 (JDK 21). Tes baru: 64.
+- **Tidak diverifikasi:** Gradle, kompilasi `:app`, APK, gestur geser blok di HP, tachometer, USB/Bluetooth nyata, ECU.
 
 ## 0.1.1-fase1
 

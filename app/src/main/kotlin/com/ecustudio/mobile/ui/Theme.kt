@@ -58,9 +58,10 @@ fun statusColor(s: CompatibilityStatus): Color = when (s) {
 }
 
 fun featureColor(s: FeatureState): Color = when (s) {
-    FeatureState.AVAILABLE -> Ecu.Green
-    FeatureState.LOCKED -> Ecu.Amber
-    FeatureState.NOT_IMPLEMENTED -> Ecu.TextDim
+    FeatureState.IMPLEMENTED -> Ecu.Green
+    FeatureState.SIMULATION -> Ecu.Amber
+    FeatureState.HARDWARE_PENDING -> Ecu.Cyan
+    FeatureState.UNSUPPORTED -> Ecu.TextDim
 }
 
 fun severityColor(s: Severity): Color = when (s) {

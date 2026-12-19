@@ -48,7 +48,7 @@ import kotlin.math.sin
 
 // ------------------------------------------------------------------------------------ heatmap
 
-private fun valueRange(table: MapTable): Pair<Double, Double> {
+internal fun valueRange(table: MapTable): Pair<Double, Double> {
     var lo = Double.MAX_VALUE
     var hi = -Double.MAX_VALUE
     for (r in 0 until table.rows) for (c in 0 until table.cols) {
@@ -77,14 +77,27 @@ private fun HeaderBox(text: String, onClick: (() -> Unit)? = null) {
 }
 
 @Composable
-private fun GridCell(text: String, color: Color, selected: Boolean, changed: Boolean, onClick: () -> Unit) {
+private fun GridCell(
+    text: String,
+    color: Color,
+    selected: Boolean,
+    changed: Boolean,
+    anchor: Boolean,
+    onClick: () -> Unit
+) {
     val shape = RoundedCornerShape(4.dp)
     Box(
         Modifier
             .padding(1.dp)
             .size(width = 58.dp, height = 38.dp)
             .background(color, shape)
-            .then(if (selected) Modifier.border(2.dp, Color.White, shape) else Modifier)
+            .then(
+                when {
+                    anchor -> Modifier.border(2.dp, Ecu.Cyan, shape)
+                    selected -> Modifier.border(2.dp, Color.White, shape)
+                    else -> Modifier
+                }
+            )
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
@@ -103,7 +116,9 @@ private fun GridCell(text: String, color: Color, selected: Boolean, changed: Boo
 
 /**
  * Tabel mapping interaktif: sel diwarnai menurut nilai, titik amber menandai sel yang berbeda dari original,
- * ketuk sel untuk memilih, ketuk header baris/kolom untuk memilih satu baris/kolom penuh.
+ * ketuk sel untuk memilih, ketuk header baris/kolom untuk memilih satu baris/kolom penuh. [anchor] (mode Rentang)
+ * ditandai dengan bingkai cyan. Tabel digeser mendatar bila lebih lebar dari layar; untuk memilih blok dengan
+ * geser jari lihat [BlockGrid].
  */
 @Composable
 fun HeatGrid(
@@ -112,7 +127,8 @@ fun HeatGrid(
     selection: Set<Cell>,
     onCell: (Int, Int) -> Unit,
     onRow: (Int) -> Unit,
-    onColumn: (Int) -> Unit
+    onColumn: (Int) -> Unit,
+    anchor: Cell? = null
 ) {
     val (lo, hi) = valueRange(table)
     val span = if (hi > lo) hi - lo else 1.0
@@ -131,6 +147,7 @@ fun HeatGrid(
                         color = heatColor(((v - lo) / span).toFloat()),
                         selected = Cell(r, c) in selection,
                         changed = v != original[r, c],
+                        anchor = anchor != null && anchor.row == r && anchor.col == c,
                         onClick = { onCell(r, c) }
                     )
                 }

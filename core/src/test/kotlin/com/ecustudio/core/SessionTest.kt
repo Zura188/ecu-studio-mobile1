@@ -308,50 +308,70 @@ class SessionTest {
         rows.first { it.name == name }.state
 
     @Test
-    fun featureBoardWithoutProfileLocksHardwareAndEditor() {
+    fun featureBoardWithoutProfileMarksHardwareAndEditorHonestly() {
         val rows = FeatureBoard.rows(null)
         assertEquals(rows.size, rows.map { it.name }.toSet().size)
-        assertEquals(FeatureState.AVAILABLE, state(rows, "Mapping Fuel / Ignition / AFR (tabel aplikasi)"))
-        assertEquals(FeatureState.AVAILABLE, state(rows, "Backup & Restore file ECU"))
-        assertEquals(FeatureState.LOCKED, state(rows, "ECU File Editor (biner)"))
-        assertEquals(FeatureState.LOCKED, state(rows, "ECU Identification / Scanner"))
-        assertEquals(FeatureState.LOCKED, state(rows, "DTC Scanner"))
-        assertEquals(FeatureState.LOCKED, state(rows, "ECU Flashing"))
+        assertEquals(FeatureState.IMPLEMENTED, state(rows, "Mapping Fuel / Ignition / AFR (tabel aplikasi)"))
+        assertEquals(FeatureState.IMPLEMENTED, state(rows, "Backup & Restore file ECU"))
+        assertEquals(FeatureState.UNSUPPORTED, state(rows, "ECU File Editor (biner)"))
+        assertEquals(FeatureState.HARDWARE_PENDING, state(rows, "ECU Identification / Scanner"))
+        assertEquals(FeatureState.HARDWARE_PENDING, state(rows, "DTC Scanner"))
+        assertEquals(FeatureState.UNSUPPORTED, state(rows, "ECU Flashing"))
+    }
+
+    @Test
+    fun featureBoardSeparatesSimulationFromRealFeatures() {
+        val rows = FeatureBoard.rows(null)
+        for (name in listOf("RPM Tester + Tachometer", "Live Data — SIMULASI", "Data Logging (CSV)", "Dyno Analysis (analisis sesi dari log)")) {
+            assertEquals(FeatureState.SIMULATION, state(rows, name), name)
+        }
+        assertEquals(FeatureState.UNSUPPORTED, state(rows, "Pengukuran daya / torsi (dyno asli)"))
+        assertEquals(FeatureState.UNSUPPORTED, state(rows, "Bluetooth Low Energy (BLE)"))
+        assertEquals(FeatureState.UNSUPPORTED, state(rows, "Adapter USB berchip FTDI / CH34x / CP210x"))
+        assertEquals(FeatureState.HARDWARE_PENDING, state(rows, "ECU Connection (jalur adapter)"))
+        assertEquals(FeatureState.IMPLEMENTED, state(rows, "Analisis Log: putar ulang, bandingkan, catatan, ekspor laporan"))
     }
 
     @Test
     fun featureBoardForUnverifiedVarioNeverClaimsHardwareFeatures() {
         for (p in VarioCatalog.profiles) {
             val rows = FeatureBoard.rows(p)
-            for (name in listOf("ECU File Editor (biner)", "ECU Identification / Scanner", "Live Data ECU asli", "DTC Scanner", "ECU Flashing")) {
-                assertEquals(FeatureState.LOCKED, state(rows, name), "${p.id}: $name")
+            assertEquals(FeatureState.UNSUPPORTED, state(rows, "ECU File Editor (biner)"), p.id)
+            assertEquals(FeatureState.UNSUPPORTED, state(rows, "ECU Flashing"), p.id)
+            for (name in listOf("ECU Identification / Scanner", "Live Data ECU asli", "DTC Scanner")) {
+                assertEquals(FeatureState.HARDWARE_PENDING, state(rows, name), "${p.id}: $name")
             }
         }
     }
 
     @Test
-    fun featureBoardNeverMarksUnbuiltFeaturesAvailableAtAnyLevel() {
+    fun featureBoardNeverMarksUnbuiltFeaturesImplementedAtAnyLevel() {
+        val tuning = listOf(
+            "IACV / ISC Calibration", "Injector Calibration", "TPS Calibration", "RPM Limiter / Rev Limiter",
+            "Acceleration Enrichment", "Deceleration Fuel Cut", "Temperature Correction", "Sensor Calibration"
+        )
         for (level in CompatibilityStatus.entries) {
             val rows = FeatureBoard.rows(TestData.syntheticProfile(level))
-            assertEquals(FeatureState.LOCKED, state(rows, "ECU Flashing"), level.name)
-            for (name in listOf("IACV / ISC Calibration", "Injector Calibration", "TPS Calibration", "RPM Limiter / Rev Limiter")) {
-                assertEquals(FeatureState.NOT_IMPLEMENTED, state(rows, name), "$level: $name")
+            assertEquals(FeatureState.UNSUPPORTED, state(rows, "ECU Flashing"), level.name)
+            for (name in tuning) {
+                assertEquals(FeatureState.HARDWARE_PENDING, state(rows, name), "$level: $name")
             }
-            for (name in listOf("ECU Identification / Scanner", "Live Data ECU asli", "DTC Scanner")) {
-                assertTrue(state(rows, name) != FeatureState.AVAILABLE, "$level: $name")
+            for (name in listOf("ECU Identification / Scanner", "Live Data ECU asli", "DTC Scanner", "ECU Connection (jalur adapter)")) {
+                assertEquals(FeatureState.HARDWARE_PENDING, state(rows, name), "$level: $name")
             }
         }
     }
 
     @Test
-    fun featureBoardOpensEditorAtFileVerifiedAndHardwareOnlyBecomesNotImplemented() {
+    fun featureBoardOpensFileEditorAtFileVerifiedButHardwareStaysPending() {
         val file = FeatureBoard.rows(TestData.syntheticProfile(CompatibilityStatus.FILE_VERIFIED))
-        assertEquals(FeatureState.AVAILABLE, state(file, "ECU File Editor (biner)"))
-        assertEquals(FeatureState.LOCKED, state(file, "ECU Identification / Scanner"))
+        assertEquals(FeatureState.IMPLEMENTED, state(file, "ECU File Editor (biner)"))
+        assertEquals(FeatureState.HARDWARE_PENDING, state(file, "ECU Identification / Scanner"))
 
         val hw = FeatureBoard.rows(TestData.syntheticProfile(CompatibilityStatus.HW_READ_VERIFIED))
-        assertEquals(FeatureState.NOT_IMPLEMENTED, state(hw, "ECU Identification / Scanner"))
-        assertEquals(FeatureState.NOT_IMPLEMENTED, state(hw, "DTC Scanner"))
+        val ident = hw.first { it.name == "ECU Identification / Scanner" }
+        assertEquals(FeatureState.HARDWARE_PENDING, ident.state)
+        assertTrue(ident.detail.contains("belum diimplementasikan"))
     }
 
     // ----- HexDump.parse -----

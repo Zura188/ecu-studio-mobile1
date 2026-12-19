@@ -45,6 +45,7 @@ import com.ecustudio.core.codec.MapOrigin
 import com.ecustudio.core.session.MapEditorSession
 import com.ecustudio.core.sim.Simulation
 import com.ecustudio.core.table.AdjustMode
+import com.ecustudio.core.table.Cell
 import com.ecustudio.core.table.MapKind
 import com.ecustudio.core.table.SafetyWarning
 import com.ecustudio.mobile.AppViewModel
@@ -235,34 +236,135 @@ private fun WarningsPanel(warnings: List<SafetyWarning>) {
 
 // ------------------------------------------------------------------------------------ tab: tabel
 
+private enum class SelectMode(val label: String) {
+    TAP("Ketuk"),
+    RANGE("Rentang"),
+    DRAG("Geser blok")
+}
+
 @Composable
 private fun TableTab(vm: AppViewModel, s: MapEditorSession) {
     val t = s.table
+    var mode by remember { mutableStateOf(SelectMode.TAP) }
+    var additive by remember { mutableStateOf(false) }
+    var anchor by remember { mutableStateOf<Cell?>(null) }
+    var touched by remember { mutableStateOf<Cell?>(null) }
 
     Panel("Tabel ${t.rows}×${t.cols} · ${t.unit}") {
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (m in SelectMode.entries) {
+                FilterChip(
+                    selected = mode == m,
+                    onClick = {
+                        mode = m
+                        anchor = null
+                    },
+                    label = { Text(m.label) }
+                )
+            }
+            FilterChip(
+                selected = additive,
+                onClick = { additive = !additive },
+                label = { Text("Tambah ke pilihan") }
+            )
+        }
         Dim(
-            "Kolom = RPM, baris = ${t.loadLabel}. Ketuk sel untuk memilih; ketuk header untuk memilih satu baris atau kolom. " +
-                "Titik amber = berbeda dari original. Batas nilai: ${fmtNum(t.minValue, t.decimals)} sampai ${fmtNum(t.maxValue, t.decimals)} ${t.unit}."
+            when (mode) {
+                SelectMode.TAP ->
+                    "Ketuk sel untuk memilih atau membatalkan pilihan sel itu. Ketuk header kolom/baris untuk memilih satu kolom/baris."
+                SelectMode.RANGE ->
+                    if (anchor == null) "Ketuk sel sudut pertama, lalu ketuk sel sudut lawannya: seluruh blok di antaranya terpilih. Tabel boleh digeser di antara dua ketukan."
+                    else "Sudut pertama (bingkai cyan) sudah dipilih. Ketuk sel sudut lawannya."
+                SelectMode.DRAG ->
+                    "Sentuh sel lalu geser jari ke sel sudut lawan; blok mengikuti jari. Tabel dipaskan ke lebar layar, jadi sel kecil. " +
+                        "Gulir halaman dari area di luar tabel."
+            } + " Titik amber = berbeda dari original. Batas nilai: ${fmtNum(t.minValue, t.decimals)} sampai ${fmtNum(t.maxValue, t.decimals)} ${t.unit}."
         )
-        HeatGrid(
-            table = t,
-            original = s.original,
-            selection = s.selection,
-            onCell = { r, c -> vm.mapAct { toggle(r, c) } },
-            onRow = { r -> vm.mapAct { selectRow(r) } },
-            onColumn = { c -> vm.mapAct { selectColumn(c) } }
-        )
+        if (mode == SelectMode.DRAG) {
+            BlockGrid(
+                table = t,
+                original = s.original,
+                selection = s.selection,
+                onBegin = { vm.mapSession?.beginBlock(additive) },
+                onBlock = { a, b -> vm.mapAct { dragBlock(a.row, a.col, b.row, b.col) } },
+                onRow = { r -> vm.mapAct { selectRow(r) } },
+                onColumn = { c -> vm.mapAct { selectColumn(c) } },
+                onAll = { vm.mapAct { selectAll() } },
+                onTouch = { touched = it }
+            )
+        } else {
+            HeatGrid(
+                table = t,
+                original = s.original,
+                selection = s.selection,
+                anchor = anchor,
+                onCell = { r, c ->
+                    touched = Cell(r, c)
+                    if (mode == SelectMode.RANGE) {
+                        val a = anchor
+                        if (a == null) {
+                            anchor = Cell(r, c)
+                            vm.mapAct { selectRect(r, c, r, c, additive) }
+                        } else {
+                            anchor = null
+                            vm.mapAct { selectRect(a.row, a.col, r, c, additive) }
+                        }
+                    } else {
+                        vm.mapAct { toggle(r, c) }
+                    }
+                },
+                onRow = { r -> vm.mapAct { selectRow(r) } },
+                onColumn = { c -> vm.mapAct { selectColumn(c) } }
+            )
+        }
+        SelectionInfo(s, touched)
     }
 
     EditPanel(vm, s)
+}
+
+/** Nilai sel yang terakhir disentuh dan ukuran blok terpilih (sel di tabel kecil mungkin tak memuat angka). */
+@Composable
+private fun SelectionInfo(s: MapEditorSession, touched: Cell?) {
+    val t = s.table
+    val c = touched?.takeIf { it.row in 0 until t.rows && it.col in 0 until t.cols }
+    if (c != null) {
+        val now = t[c.row, c.col]
+        val was = s.original[c.row, c.col]
+        Text(
+            "RPM ${fmtAxis(t.rpmAxis[c.col])} · ${t.loadLabel} ${fmtAxis(t.loadAxis[c.row])} = " +
+                "${fmtNum(now, t.decimals)} ${t.unit}" +
+                if (now != was) " (original ${fmtNum(was, t.decimals)})" else "",
+            fontFamily = FontFamily.Monospace,
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+    }
+    val sel = s.selection
+    if (sel.isEmpty()) {
+        Dim("Belum ada sel terpilih.")
+    } else {
+        val r0 = sel.minOf { it.row }
+        val r1 = sel.maxOf { it.row }
+        val c0 = sel.minOf { it.col }
+        val c1 = sel.maxOf { it.col }
+        Dim(
+            "Terpilih ${sel.size} sel · baris ${r0 + 1}–${r1 + 1} (${fmtAxis(t.loadAxis[r0])}–${fmtAxis(t.loadAxis[r1])}) · " +
+                "kolom ${c0 + 1}–${c1 + 1} (RPM ${fmtAxis(t.rpmAxis[c0])}–${fmtAxis(t.rpmAxis[c1])})"
+        )
+    }
 }
 
 @Composable
 private fun EditPanel(vm: AppViewModel, s: MapEditorSession) {
     var amount by remember { mutableStateOf("1") }
     var mode by remember { mutableStateOf(AdjustMode.ADD) }
-    var absolute by remember { mutableStateOf("") }
     val t = s.table
+    // Satu sel terpilih: kolom nilai pasti terisi nilai sel itu, supaya bisa langsung disunting dengan angka.
+    var absolute by remember(s.selection) {
+        val only = s.selection.singleOrNull()
+        mutableStateOf(if (only != null) fmtNum(t[only.row, only.col], t.decimals) else "")
+    }
     val hasSelection = s.selection.isNotEmpty()
 
     fun applyAdjust(sign: Double) {
@@ -270,25 +372,54 @@ private fun EditPanel(vm: AppViewModel, s: MapEditorSession) {
         if (a == null) vm.say("Jumlah tidak valid.") else vm.mapAct { adjustSelected(mode, a * sign) }
     }
 
+    val rowPad = PaddingValues(horizontal = 4.dp)
+    val clip = s.clipboard
+
     Panel("Edit sel terpilih (${s.selection.size})") {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { vm.mapAct { selectAll() } }, modifier = Modifier.weight(1f), contentPadding = rowPad) { Text("Semua") }
+            OutlinedButton(onClick = { vm.mapAct { clearSelection() } }, modifier = Modifier.weight(1f), contentPadding = rowPad) { Text("Kosongkan") }
+            OutlinedButton(onClick = { vm.mapAct { invertSelection() } }, modifier = Modifier.weight(1f), contentPadding = rowPad) { Text("Balik pilihan") }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(
-                onClick = { vm.mapAct { selectAll() } },
+                onClick = { vm.mapAct { copySelection() } },
+                enabled = hasSelection,
                 modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(horizontal = 4.dp)
-            ) { Text("Semua") }
+                contentPadding = rowPad
+            ) { Text("Salin") }
             OutlinedButton(
-                onClick = { vm.mapAct { clearSelection() } },
+                onClick = { vm.mapAct { paste() } },
+                enabled = hasSelection && clip != null,
                 modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(horizontal = 4.dp)
-            ) { Text("Kosongkan") }
+                contentPadding = rowPad
+            ) { Text("Tempel") }
+            OutlinedButton(
+                onClick = { vm.mapAct { resetSelectedToOriginal() } },
+                enabled = hasSelection,
+                modifier = Modifier.weight(1f),
+                contentPadding = rowPad
+            ) { Text("Reset sel") }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(
                 onClick = { vm.mapAct { smoothSelected() } },
                 enabled = hasSelection,
                 modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(horizontal = 4.dp)
+                contentPadding = rowPad
             ) { Text("Haluskan") }
+            OutlinedButton(
+                onClick = { vm.mapAct { interpolateSelected() } },
+                enabled = s.selection.size >= 2,
+                modifier = Modifier.weight(1f),
+                contentPadding = rowPad
+            ) { Text("Interpolasi") }
         }
+        Dim(
+            (if (clip == null) "Papan klip kosong." else "Papan klip: ${clip.rows}×${clip.cols} sel.") +
+                " Tempel menaruh blok dengan pojok kiri-atasnya di pojok kiri-atas pilihan; ditolak utuh bila melewati tepi tabel. " +
+                "Interpolasi mengisi pilihan dari empat sudut kotaknya menurut nilai sumbu."
+        )
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(

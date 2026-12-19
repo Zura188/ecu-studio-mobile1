@@ -27,6 +27,8 @@ import androidx.room.Room
 import com.ecustudio.core.codec.MapCodec
 import com.ecustudio.core.codec.MapOrigin
 import com.ecustudio.core.comm.AdapterDescriptor
+import com.ecustudio.core.comm.CommLevel
+import com.ecustudio.core.comm.CommLog
 import com.ecustudio.core.comm.AdapterDriver
 import com.ecustudio.core.comm.ConnectionManager
 import com.ecustudio.core.comm.ConnectionState
@@ -43,10 +45,14 @@ import com.ecustudio.core.files.HexDump
 import com.ecustudio.core.files.ImportResult
 import com.ecustudio.core.files.IntegrityReport
 import com.ecustudio.core.files.OpResult
+import com.ecustudio.core.log.AnalysisReport
+import com.ecustudio.core.log.LiveDataLogReader
 import com.ecustudio.core.log.LiveDataLogger
+import com.ecustudio.core.log.LogData
 import com.ecustudio.core.profile.EcuProfile
 import com.ecustudio.core.profile.ProfileRegistry
 import com.ecustudio.core.session.CurveEditorSession
+import com.ecustudio.core.rpm.RpmTester
 import com.ecustudio.core.session.LiveBuffer
 import com.ecustudio.core.session.MapEditorSession
 import com.ecustudio.core.sim.SimLive
@@ -79,6 +85,8 @@ enum class Route(val title: String) {
     IDLE("Idle"),
     FILES("File"),
     CONNECTION("Koneksi"),
+    RPM("RPM Tester"),
+    ANALYSIS("Analisis Log"),
     ECU("Database ECU"),
     LIVE("Live & Log"),
     FEATURES("Status Fitur")
@@ -88,6 +96,9 @@ enum class HexSource { ORIGINAL, WORKING }
 
 /** Permintaan ekspor yang menunggu pemilihan lokasi simpan oleh pengguna (Storage Access Framework). */
 class PendingExport(val name: String, val producer: () -> ByteArray?)
+
+/** Log yang dimuat untuk analisis. */
+class LoadedLog(val file: File, val data: LogData)
 
 /** Ringkasan satu file ECU terpilih untuk layar File. Dihitung di thread IO. */
 data class FileDetail(
@@ -187,6 +198,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     private var rxJob: Job? = null
 
+    /** Catatan kejadian jalur adapter (izin, koneksi, putus, error baca). */
+    val commLog = CommLog(200)
+    var commRev by mutableIntStateOf(0)
+        private set
+    private var lastAdapter: AdapterDescriptor? = null
+    val canReconnect: Boolean get() = lastAdapter != null && connState.mode == SessionMode.NONE
+
     // ------------------------------------------------------------------ live data & log
 
     val liveBuffer = LiveBuffer(300)
@@ -200,6 +218,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var logger: LiveDataLogger? = null
 
     val loggedRows: Int get() = logger?.rowsWritten ?: 0
+
+    // ------------------------------------------------------------------ analisis log
+
+    var analysisA by mutableStateOf<LoadedLog?>(null)
+        private set
+    var analysisB by mutableStateOf<LoadedLog?>(null)
+        private set
+    var analysisNote by mutableStateOf("")
+        private set
+
+    // ------------------------------------------------------------------ RPM tester (SIMULASI)
+
+    /** Penguji RPM buatan pengguna. Tidak pernah membaca ECU; RPM ECU ditangani terpisah oleh ActualRpm. */
+    val rpmTester = RpmTester()
+    var rpmRev by mutableIntStateOf(0)
+        private set
+    private var rpmJob: Job? = null
 
     // ------------------------------------------------------------------ ekspor
 
@@ -215,6 +250,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val granted = intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)
                 refreshAdapters()
                 say(if (granted) "Izin USB diberikan." else "Izin USB ditolak.")
+                logComm(if (granted) CommLevel.INFO else CommLevel.WARN, if (granted) "Izin USB diberikan." else "Izin USB ditolak.")
             }
         }
     }
@@ -248,6 +284,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             withContext(Dispatchers.IO, block)
         } finally {
             busy = false
+        }
+    }
+
+    /** Mencatat kejadian komunikasi dengan cap waktu; aman dipanggil dari thread mana pun. */
+    fun logComm(level: CommLevel, message: String) {
+        val now = System.currentTimeMillis()
+        viewModelScope.launch {
+            commLog.add(now, level, message)
+            commRev++
+        }
+    }
+
+    fun clearCommLog() {
+        commLog.clear()
+        commRev++
+    }
+
+    fun exportCommLog() {
+        val fmt = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT)
+        val text = commLog.exportText { fmt.format(Date(it)) }
+        pendingExportFor("ecu-studio-komunikasi-" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(Date()) + ".txt") {
+            text.toByteArray(Charsets.UTF_8)
         }
     }
 
@@ -669,6 +727,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val r = scanner.bondedBluetooth()
             btEntries = r.getOrDefault(emptyList())
             btError = r.exceptionOrNull()?.message
+            btError?.let { logComm(CommLevel.ERROR, "Daftar Bluetooth gagal dimuat: $it") }
         } else {
             btEntries = emptyList()
             btError = null
@@ -688,6 +747,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             say("Baud rate tidak valid (300 sampai 4000000).")
             return
         }
+        lastAdapter = descriptor
+        logComm(CommLevel.INFO, "Menghubungkan adapter: ${descriptor.displayName}")
         busyIo {
             rxJob?.cancel()
             if (baud != null) usbDriver?.baudRate = baud
@@ -696,8 +757,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 connState = s
                 if (s.mode == SessionMode.ADAPTER_LINK_ONLY) startRx()
                 say(s.message)
+                logComm(if (s.mode == SessionMode.ADAPTER_LINK_ONLY) CommLevel.INFO else CommLevel.ERROR, s.message)
             }
         }
+    }
+
+    /** Menghubungkan ulang adapter yang terakhir dipakai (setelah terputus atau kabel dicabut-pasang). */
+    fun reconnectLast() {
+        val d = lastAdapter
+        if (d == null) {
+            say("Belum ada adapter yang pernah dihubungkan pada sesi ini.")
+            return
+        }
+        connectAdapter(d)
     }
 
     fun attachEcu() {
@@ -711,6 +783,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             withContext(Dispatchers.Main) {
                 connState = s
                 say(s.message)
+                logComm(if (s.mode == SessionMode.ECU_REAL) CommLevel.INFO else CommLevel.WARN, s.message)
             }
         }
     }
@@ -731,6 +804,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 connState = s
                 rxText = ""
                 say("Terputus.")
+                logComm(CommLevel.INFO, "Sesi diputuskan oleh pengguna.")
             }
         }
     }
@@ -742,12 +816,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         rxJob = viewModelScope.launch(Dispatchers.IO) {
             val buf = ByteArray(256)
             while (isActive) {
+                var failure: String? = null
                 val n = try {
                     transport.read(buf, 200)
                 } catch (e: IOException) {
+                    failure = e.message ?: "kesalahan I/O"
                     -1
                 }
-                if (n < 0) break
+                if (n < 0) {
+                    // Jalur berhenti (kabel dicabut, adapter mati, atau soket tertutup): catat dan beri tahu pengguna.
+                    // Bila pembacaan dibatalkan oleh pengguna (isActive false) itu bukan kegagalan; jangan dilaporkan.
+                    if (isActive) {
+                        logComm(CommLevel.ERROR, "Pembacaan adapter berhenti: ${failure ?: "jalur ditutup"}")
+                        say("Pembacaan adapter berhenti. Periksa kabel/koneksi, lalu hubungkan ulang.")
+                    }
+                    break
+                }
                 if (n > 0) {
                     val line = buildString {
                         for (i in 0 until n) append(String.format(Locale.ROOT, "%02X ", buf[i].toInt() and 0xFF))
@@ -836,11 +920,109 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         io {
             file.delete()
+            noteFile(file).delete()
+            withContext(Dispatchers.Main) {
+                if (analysisA?.file == file) {
+                    analysisA = null
+                    analysisNote = ""
+                }
+                if (analysisB?.file == file) analysisB = null
+            }
             refreshLogs()
         }
     }
 
+    // ================================================================== analisis log
+
+    private fun noteFile(log: File) = File(log.parentFile, log.name + ".note.txt")
+
+    /** Memuat log untuk dianalisis; [asComparison] menaruhnya sebagai log pembanding (B). Log rusak ditolak dengan pesan. */
+    fun loadAnalysis(file: File, asComparison: Boolean) {
+        busyIo {
+            try {
+                val data = LiveDataLogReader.read(file)
+                val note = if (asComparison) "" else noteFile(file).takeIf { it.exists() }?.readText(Charsets.UTF_8) ?: ""
+                withContext(Dispatchers.Main) {
+                    if (asComparison) {
+                        analysisB = LoadedLog(file, data)
+                    } else {
+                        analysisA = LoadedLog(file, data)
+                        analysisNote = note
+                    }
+                }
+            } catch (e: IllegalArgumentException) {
+                say("Log tidak bisa dibaca: ${e.message}")
+            } catch (e: IOException) {
+                say("Gagal membaca log: ${e.message}")
+            }
+        }
+    }
+
+    fun clearAnalysisComparison() {
+        analysisB = null
+    }
+
+    fun saveAnalysisNote(text: String) {
+        val a = analysisA ?: return
+        io {
+            try {
+                noteFile(a.file).writeText(text, Charsets.UTF_8)
+                withContext(Dispatchers.Main) { analysisNote = text }
+                say("Catatan disimpan.")
+            } catch (e: IOException) {
+                say("Gagal menyimpan catatan: ${e.message}")
+            }
+        }
+    }
+
+    fun exportAnalysisReport(note: String) {
+        val a = analysisA ?: return
+        val b = analysisB
+        val report = AnalysisReport.build(a.file.name, a.data, note, b?.let { it.file.name to it.data })
+        pendingExportFor(a.file.name.removeSuffix(".csv") + "-analisis.txt") { report.toByteArray(Charsets.UTF_8) }
+    }
+
+    // ================================================================== RPM tester
+
+    /** Menjalankan satu perubahan pada penguji RPM; pesan penolakan ditampilkan, tidak ditelan. */
+    fun rpmAct(block: RpmTester.() -> RpmTester.Result) {
+        val r = rpmTester.block()
+        rpmRev++
+        if (!r.ok) say(r.message)
+        if (rpmTester.running) ensureRpmLoop()
+    }
+
+    fun rpmStop() {
+        rpmTester.stop()
+        rpmJob?.cancel()
+        rpmJob = null
+        rpmRev++
+    }
+
+    fun rpmReset() {
+        rpmTester.reset()
+        rpmJob?.cancel()
+        rpmJob = null
+        rpmRev++
+    }
+
+    private fun ensureRpmLoop() {
+        if (rpmJob?.isActive == true) return
+        rpmJob = viewModelScope.launch {
+            var last = SystemClock.elapsedRealtime()
+            while (isActive && rpmTester.running) {
+                delay(50)
+                val now = SystemClock.elapsedRealtime()
+                // Batasi lompatan waktu (misalnya setelah aplikasi dijeda) agar jarum tidak melonjak.
+                rpmTester.step((now - last).coerceIn(1L, 250L))
+                last = now
+                rpmRev++
+            }
+        }
+    }
+
     override fun onCleared() {
+        rpmJob?.cancel()
         stopLive()
         try {
             logger?.close()

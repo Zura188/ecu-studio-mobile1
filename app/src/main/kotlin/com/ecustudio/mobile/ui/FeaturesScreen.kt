@@ -20,7 +20,7 @@ import com.ecustudio.core.profile.FeatureState
 import com.ecustudio.mobile.AppViewModel
 import com.ecustudio.mobile.Route
 
-/** Papan jujur: tiap fitur yang diminta ditandai Tersedia, Terkunci, atau Belum diimplementasikan. */
+/** Papan jujur: tiap fitur ditandai IMPLEMENTED, SIMULASI, HARDWARE PENDING, atau UNSUPPORTED. */
 @Composable
 fun FeaturesScreen(vm: AppViewModel) {
     val profile = vm.selectedProfile
@@ -37,10 +37,13 @@ fun FeaturesScreen(vm: AppViewModel) {
             Button(onClick = { vm.route = Route.ECU }) { Text("Pilih profil lain") }
         }
 
-        val available = rows.count { it.state == FeatureState.AVAILABLE }
-        val locked = rows.count { it.state == FeatureState.LOCKED }
-        val notImpl = rows.count { it.state == FeatureState.NOT_IMPLEMENTED }
-        Dim("Tersedia: $available · Terkunci: $locked · Belum diimplementasikan: $notImpl")
+        Dim(
+            FeatureState.values().joinToString(" · ") { s -> "${s.label}: ${rows.count { it.state == s }}" }
+        )
+        Dim(
+            "IMPLEMENTED = jalan sekarang tanpa hardware. SIMULASI = jalan hanya dengan data buatan. " +
+                "HARDWARE PENDING = butuh hardware/protokol/verifikasi yang belum ada. UNSUPPORTED = tidak didukung."
+        )
 
         for (row in rows) {
             Panel {

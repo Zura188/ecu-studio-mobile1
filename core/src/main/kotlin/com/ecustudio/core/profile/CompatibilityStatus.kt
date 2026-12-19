@@ -26,6 +26,12 @@ enum class Feature(val label: String, val required: CompatibilityStatus) {
 /** Kebijakan build. Flashing belum diimplementasikan, jadi tidak ada jalur kode yang bisa menulis ke ECU. */
 object BuildPolicy {
     const val FLASHING_IMPLEMENTED: Boolean = false
+
+    /**
+     * Pembacaan data langsung (RPM dan sensor lain) dari ECU asli. Belum ada protokol ECU yang diimplementasikan
+     * atau diverifikasi, jadi tidak ada jalur kode yang bisa menghasilkan RPM ECU. Tetap false sampai ada.
+     */
+    const val ECU_LIVE_READ_IMPLEMENTED: Boolean = false
 }
 
 data class GateResult(val allowed: Boolean, val reason: String)

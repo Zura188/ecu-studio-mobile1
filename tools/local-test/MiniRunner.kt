@@ -30,23 +30,37 @@ fun main(args: Array<String>) {
         if (tests.isEmpty()) continue
         classesWithTests++
 
-        val instance = try {
-            cls.getDeclaredConstructor().newInstance()
-        } catch (e: Throwable) {
+        // Aturan JUnit 4 yang ditegakkan juga di sini, supaya runner ini tidak lebih longgar dari Gradle:
+        //  - kelas tes harus public;
+        //  - fungsi @Test harus public, tanpa parameter, dan mengembalikan void (Unit di Kotlin).
+        //    Fungsi yang berakhir pada ekspresi non-Unit (mis. assertFailsWith) ditolak JUnit 4 dengan
+        //    "Method ... should be void".
+        //  - setiap tes memakai instans kelas yang baru.
+        if (!java.lang.reflect.Modifier.isPublic(cls.modifiers)) {
             failed += tests.size
-            println("FAIL  ${cls.simpleName}: tidak bisa dibuat: ${e.javaClass.simpleName}: ${e.message}")
+            println("FAIL  ${cls.simpleName}: kelas tes harus public (aturan JUnit 4)")
             continue
         }
         for (m in tests) {
+            val label = "${cls.simpleName}.${m.name}"
+            if (!java.lang.reflect.Modifier.isPublic(m.modifiers) || m.parameterCount != 0 || m.returnType != Void.TYPE) {
+                failed++
+                println("FAIL  $label: JUnit 4 menolak: method @Test harus public void tanpa parameter (tipe kembalian: ${m.returnType.simpleName})")
+                continue
+            }
             try {
+                val instance = cls.getDeclaredConstructor().newInstance()
                 m.invoke(instance)
                 passed++
-                println("PASS  ${cls.simpleName}.${m.name}")
+                println("PASS  $label")
             } catch (e: InvocationTargetException) {
                 failed++
                 val c = e.targetException
-                println("FAIL  ${cls.simpleName}.${m.name}: ${c.javaClass.simpleName}: ${c.message}")
+                println("FAIL  $label: ${c.javaClass.simpleName}: ${c.message}")
                 c.stackTrace.take(4).forEach { println("        at $it") }
+            } catch (e: Throwable) {
+                failed++
+                println("FAIL  $label: tidak bisa dijalankan: ${e.javaClass.simpleName}: ${e.message}")
             }
         }
     }

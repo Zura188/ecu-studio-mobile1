@@ -83,6 +83,40 @@ class MapTable private constructor(
     fun withValue(row: Int, col: Int, value: Double): MapTable =
         withCells(mapOf(Cell(row, col) to value))
 
+    /** Mengisi banyak sel sekaligus dengan nilai masing-masing. Semua-atau-tidak-sama-sekali, divalidasi batas. */
+    fun setCells(values: Map<Cell, Double>): MapTable {
+        require(values.isNotEmpty()) { "Tidak ada sel yang diisi." }
+        return withCells(values)
+    }
+
+    /**
+     * Interpolasi bilinear untuk sel terpilih, dari empat sudut kotak yang membungkus pilihan.
+     * Nilai di sudut dipakai sebagai jangkar (tidak diubah bila tidak dipilih). Posisi dihitung dari nilai sumbu,
+     * bukan dari nomor sel, sehingga sumbu yang jaraknya tidak merata tetap benar.
+     */
+    fun interpolate(cells: Set<Cell>): MapTable {
+        require(cells.isNotEmpty()) { "Tidak ada sel yang dipilih." }
+        cells.forEach { checkCell(it.row, it.col) }
+        val r0 = cells.minOf { it.row }
+        val r1 = cells.maxOf { it.row }
+        val c0 = cells.minOf { it.col }
+        val c1 = cells.maxOf { it.col }
+        require(r1 > r0 || c1 > c0) { "Interpolasi butuh pilihan minimal dua sel yang berbeda posisi." }
+        val tl = this[r0, c0]
+        val tr = this[r0, c1]
+        val bl = this[r1, c0]
+        val br = this[r1, c1]
+        val out = LinkedHashMap<Cell, Double>()
+        for (cell in cells) {
+            val fc = if (c1 == c0) 0.0 else (rpmAxis[cell.col] - rpmAxis[c0]) / (rpmAxis[c1] - rpmAxis[c0])
+            val fr = if (r1 == r0) 0.0 else (loadAxis[cell.row] - loadAxis[r0]) / (loadAxis[r1] - loadAxis[r0])
+            val top = tl * (1 - fc) + tr * fc
+            val bottom = bl * (1 - fc) + br * fc
+            out[cell] = top * (1 - fr) + bottom * fr
+        }
+        return withCells(out)
+    }
+
     /** Menambah atau mengalikan banyak sel sekaligus. Semua-atau-tidak-sama-sekali. */
     fun adjust(cells: Set<Cell>, mode: AdjustMode, amount: Double): MapTable {
         require(cells.isNotEmpty()) { "Tidak ada sel yang dipilih." }

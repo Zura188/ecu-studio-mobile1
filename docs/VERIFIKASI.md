@@ -7,7 +7,7 @@ diperiksa sama sekali**. Jangan membaca "diperiksa" sebagai "berfungsi".
 
 | Komponen | Status | Dasar |
 |---|---|---|
-| Logika inti (`:core`) | **110 tes lulus, 0 gagal** | Dijalankan dengan `kotlinc` 1.9.25, 2.0.21, dan 2.5.0 + runner sederhana (bagian 2). **Bukan** Gradle/JUnit asli |
+| Logika inti (`:core`) | **174 tes lulus, 0 gagal** (13 kelas) | Dijalankan dengan `kotlinc` 1.9.25, 2.0.21, dan 2.5.0 + runner sederhana (bagian 2). **Bukan** Gradle/JUnit asli |
 | Gradle (`:core:test`, `:app:assembleDebug`) | **Belum pernah berjalan** | `services.gradle.org` ditolak proxy lingkungan pengembangan (HTTP 403) |
 | Aplikasi Android (`:app`) | **Belum pernah dikompilasi dengan Android SDK/Compose asli** | Hanya pemeriksaan statis (bagian 3) |
 | APK | **Belum ada** | Gradle/Android SDK tidak bisa diunduh di lingkungan pengembangan |
@@ -18,30 +18,40 @@ diperiksa sama sekali**. Jangan membaca "diperiksa" sebagai "berfungsi".
 
 ## 2. Tes `:core`
 
-Hasil terakhir: **110 lulus, 0 gagal, 8 kelas tes**.
+Hasil terakhir (0.2.0-fase2): **174 lulus, 0 gagal, 13 kelas tes**, dengan Kotlin 2.0.21 dan 1.9.25 (JDK 21).
 
 | Kelas tes | Jumlah | Yang diperiksa |
 |---|---|---|
 | `ChecksumTest` | 10 | Vektor acuan CRC16-CCITT-FALSE, CRC32, SHA-256; SUM/XOR; verifikasi mismatch lalu hitung ulang tanpa mengubah input; big-endian; rentang di luar batas dilaporkan (tidak melempar); spesifikasi checksum tanpa bukti atau dengan lokasi simpan salah ditolak |
-| `CodecAndFilesTest` | 19 | Bolak-balik `.ecumap` (termasuk akhir baris Windows); penolakan file rusak, diubah, atau berisi nilai di luar batas; impor (nama berdasarkan hash, duplikat, kosong, terlalu besar); nama tampilan dibersihkan; salinan kerja dan pemulihan; original rusak terdeteksi dan memblokir salinan kerja; penguncian editor; hex dump |
+| `CodecAndFilesTest` | 21 | Bolak-balik `.ecumap` (termasuk akhir baris Windows); penolakan file rusak, diubah, atau berisi nilai di luar batas; impor (nama berdasarkan hash, duplikat, kosong, terlalu besar); nama tampilan dibersihkan; salinan kerja dan pemulihan; original rusak terdeteksi dan memblokir salinan kerja; penguncian editor; hex dump |
 | `ConnectionAndSimTest` | 13 | Mesin status koneksi (eksklusivitas simulasi/adapter, `ECU_REAL` tak tercapai tanpa protokol), simulator, logger CSV |
 | `EditorTest` | 3 | Editor biner: terkunci tanpa profil terverifikasi, checksum dihitung ulang, wilayah checksum tidak bisa diedit |
 | `MapTableTest` | 13 | Validasi sumbu dan batas; edit tak-berubah dan dibulatkan; di luar batas ditolak (tidak dipotong); adjust semua-atau-tidak-sama-sekali; haluskan; interpolasi bilinear; diff; tabel dan kurva simulasi valid |
 | `ProfileTest` | 12 | Tangga status dari catatan bukti, tak bisa lompat level, prasyarat, gerbang fitur, flashing selalu ditolak, 9 profil Vario semua `UNSUPPORTED` |
 | `SafetyAndHistoryTest` | 13 | Peringatan keselamatan, undo/redo, daftar versi, diff |
-| `SessionTest` | 27 | Sesi editor mapping dan kurva idle (seleksi, undo/redo, edit atomik, ekspor/impor), buffer live, parser hex, dan `FeatureBoard` (tidak pernah menandai fitur yang belum dibangun sebagai tersedia, pada level apa pun) |
+| `SessionTest` | 28 | Sesi editor mapping dan kurva idle (seleksi, undo/redo, edit atomik, ekspor/impor), buffer live, parser hex, dan `FeatureBoard` skema 4 status (tidak pernah menandai fitur yang belum dibangun sebagai IMPLEMENTED, pada level profil apa pun) |
+| `BlockEditTest` | 22 | Pilih blok (`selectRect`, urutan sudut bebas, tambah/ganti, di luar tabel ditolak), balik pilihan, geser blok (`beginBlock`/`dragBlock`: membesar, mengecil, tambah/ganti), salin/tempel (semua-atau-tidak-sama-sekali, tepi tabel, satu sel mengisi semua pilihan, bisa di-undo), reset sel terpilih, interpolasi bilinear berdasarkan nilai sumbu, `setCells` |
+| `GridHitTest` | 6 | Pemetaan titik sentuh ke sel/header/sudut/luar tabel (`GridGeometry`), penjepitan saat jari melewati tepi, geometri tidak valid ditolak |
+| `RpmTesterTest` | 14 | Penguji RPM SIMULASI: laju naik/turun, target, limiter (aktif/nonaktif), Start/Stop/Reset, riwayat terbatas, uji sapuan, penolakan nilai tidak valid; RPM ECU **selalu tidak tersedia** pada semua level profil |
+| `LogAnalysisTest` | 17 | 11 kanal live SIMULASI (rumus duty injektor, status sensor), `SensorCheck`, statistik, perbandingan dua log (peringatan beda mode, satuan beda), `byRpm`, pemutar ulang log (waktu, lompat, kecepatan, log rusak ditolak), log rekaman nyata dari logger, laporan analisis |
+| `CommLogTest` | 4 | Log komunikasi: kapasitas, satu baris per kejadian, format ekspor |
 
 **Cara menjalankan lokal:** `kotlinc` mengompilasi `:core` + tes, lalu `tools/local-test/MiniRunner.kt` menjalankan
 setiap fungsi `@Test` lewat refleksi (`tools/local-test/run-core-tests.sh`).
 
 **Integritas skrip uji (diperbaiki pada 0.1.1):** sebelumnya kompilasi memakai `|| true` sehingga galat kompilasi bisa
 tertutup. Sekarang kode keluar `kotlinc` diperiksa langsung dan proses berhenti pada galat pertama; jumlah tes dihitung
-dari baris `PASS`/`FAIL` mentah dan dicocokkan dengan jumlah `@Test` di sumber (110). Skrip diuji secara negatif:
+dari baris `PASS`/`FAIL` mentah dan dicocokkan dengan jumlah `@Test` di sumber (kini 174). Skrip diuji secara negatif:
 galat kompilasi buatan menghasilkan kode keluar 1 dan berhenti sebelum menjalankan tes; satu tes yang sengaja
 digagalkan menghasilkan kode keluar 1 dan hitungan 109 lulus / 1 gagal.
 
-**Versi kompilator yang dicoba:** Kotlin 1.9.25, 2.0.21 (versi yang dipakai proyek), dan 2.5.0, semuanya dengan JDK 21:
-110 lulus. Galat `unresolved reference: addLast` pada `LiveBuffer.kt` yang dilaporkan di lingkungan lain **tidak bisa
+**Aturan JUnit 4 ditegakkan oleh runner lokal (sejak 0.2.0):** `MiniRunner` menolak kelas tes yang tidak `public`
+serta method `@Test` yang tidak `public`, punya parameter, atau tidak `void`. Ini menutup celah yang menyebabkan
+kegagalan `:core:test` di GitHub Actions (tes berbadan-ekspresi yang berakhir pada `assertFailsWith` mengembalikan
+nilai non-`void`; JUnit 4 menolaknya). Diverifikasi negatif: berkas tes lama menghasilkan `FAIL` dan kode keluar 1.
+
+**Versi kompilator yang dicoba:** Kotlin 1.9.25, 2.0.21 (versi yang dipakai proyek), dan 2.5.0 (pada 0.1.1), semuanya dengan JDK 21:
+174 lulus. Galat `unresolved reference: addLast` pada `LiveBuffer.kt` yang dilaporkan di lingkungan lain **tidak bisa
 direproduksi** di sini; `LiveBuffer` tetap diubah agar tidak memakai `ArrayDeque`/`addLast`/`removeFirst`.
 
 **Batas metode ini:**
@@ -96,7 +106,8 @@ Kerjakan setelah APK terpasang. Centang yang berhasil, catat yang gagal beserta 
 
 **Simulasi dan live**
 - [ ] **Koneksi → Mulai SIMULASI**: banner kuning "SIMULASI" tampil; tag di header menjadi SIMULASI.
-- [ ] **Dasbor → Live & Log**: lima gauge (RPM, TPS, AFR, ECT, Aki) bergerak; tiga grafik berjalan; label SIMULASI terlihat.
+- [ ] **Live**: sebelas gauge (RPM, TPS, MAP, IAT, ECT, AFR, Aki, Injector PW, Injector duty, Pengapian, Beban) bergerak; grafik RPM/TPS/AFR/MAP/duty berjalan; panel *Status sensor (SIMULASI)* menampilkan Wajar; label SIMULASI terlihat.
+- [ ] Saat tidak ada sesi (atau mode adapter), layar Live menampilkan semua parameter sebagai "tidak tersedia", tanpa angka.
 - [ ] *Mulai merekam (SIMULASI)* → tunggu → *Berhenti merekam*: jumlah baris bertambah, file muncul di daftar.
 - [ ] *Ekspor* CSV ke penyimpanan; buka di aplikasi lain; baris header menyebut mode SIMULASI.
 - [ ] *Hapus* meminta konfirmasi, lalu file hilang.
@@ -111,6 +122,33 @@ Kerjakan setelah APK terpasang. Centang yang berhasil, catat yang gagal beserta 
 - [ ] **Simpan**, **Tutup**, buka lagi dari *Tersimpan*; **Hapus** meminta konfirmasi.
 - [ ] **Ekspor** lalu **Impor file .ecumap**: tabel kembali sama. Ubah satu karakter di file hasil ekspor, impor: ditolak.
 
+**Mapping lanjutan (Fase 3)**
+- [ ] Mode **Ketuk**: ketuk sel memilih/membatalkan; ketuk header kolom/baris memilih satu kolom/baris.
+- [ ] Mode **Rentang**: ketuk sel pertama (bingkai cyan), gulir tabel, ketuk sel kedua: seluruh blok di antaranya terpilih.
+- [ ] Mode **Geser blok**: sentuh sel dan geser jari; blok persegi mengikuti jari, mengecil saat digeser balik, dan tetap mengikuti saat jari melewati tepi tabel. Sentuhan tanpa geser memilih satu sel. Ketuk header/sudut kiri-atas memilih kolom/baris/semua. Halaman tidak ikut tergulir saat menggeser di atas tabel.
+- [ ] **Tambah ke pilihan** aktif: blok baru ditambahkan ke pilihan lama, dan menggeser balik hanya mengecilkan blok yang sedang digeser.
+- [ ] Info sel terakhir disentuh (RPM, beban, nilai, nilai original) dan ukuran/rentang blok tampil di bawah tabel.
+- [ ] Satu sel terpilih: kolom nilai pasti terisi nilai sel; ketik angka baru lalu **Set**.
+- [ ] **Salin** blok, pilih sel lain, **Tempel**: blok tertempel; tempelan yang melewati tepi tabel ditolak dengan pesan dan tabel tidak berubah; Undo membatalkan tempelan sekaligus.
+- [ ] **Reset sel** mengembalikan hanya sel terpilih ke original; **Interpolasi** mengisi pilihan dari empat sudut kotaknya.
+
+**RPM Tester (Fase 4)**
+- [ ] Tab **RPM**: tachometer, angka digital, tag **RPM SIMULASI** terlihat; panel **RPM ECU** menampilkan "— rpm" dan **TIDAK TERSEDIA**.
+- [ ] Atur target (slider dan ketik), **Start**: jarum bergerak mulus ke target dengan laju naik/turun yang diatur; **Stop** menahan jarum; **Reset** mengembalikan ke 0 dan menghapus riwayat.
+- [ ] Limiter aktif: jarum tertahan di batas dan tag **LIMITER AKTIF** merah muncul bila target di atas limiter; nonaktifkan limiter, jarum bisa melewatinya.
+- [ ] **Mulai sapuan**: jarum bolak-balik antara batas bawah dan atas; **Hentikan** menghentikannya.
+- [ ] Pindah ke tab lain lalu kembali: penguji berhenti (tidak berjalan di latar).
+
+**Analisis log (Fase 5)**
+- [ ] Rekam log SIMULASI di tab Live, buka **Analisis, putar ulang & bandingkan log**: pilih **Analisis (A)**; tab *Putar ulang*: Putar/Jeda, geser posisi, kecepatan 0.5×–4×; kanal tanpa nilai tertulis "tidak tersedia".
+- [ ] Tab *Grafik RPM*: pilih kanal dan lebar kelompok RPM; grafik tampil.
+- [ ] Rekam log kedua, pilih **Bandingkan (B)**: tabel selisih dan grafik tumpang tindih tampil; log beda mode memunculkan peringatan merah.
+- [ ] Tab *Catatan*: simpan catatan, tutup lalu buka lagi log yang sama (catatan kembali); **Ekspor laporan (.txt)** menghasilkan file berisi mode data, statistik, dan pernyataan tanpa klaim daya.
+
+**Log komunikasi (Fase 6/7)**
+- [ ] Tab **Koneksi**: panel *Log komunikasi* mencatat izin USB, hubungkan, putus, dan error baca (cabut kabel saat terhubung: baris ERROR dan pesan "Pembacaan adapter berhenti"); **Ekspor**/**Bersihkan** bekerja.
+- [ ] **Sambungkan ulang adapter terakhir** aktif setelah putus dan mencoba adapter yang sama.
+
 **Idle**
 - [ ] Ubah satu titik kurva, peringatan lompatan muncul bila terlalu tajam; Undo/Redo/Ke original bekerja.
 - [ ] Tutup paksa aplikasi lalu buka lagi: kurva idle tersimpan.
@@ -123,7 +161,7 @@ Kerjakan setelah APK terpasang. Centang yang berhasil, catat yang gagal beserta 
 
 **ECU dan status fitur**
 - [ ] Layar ECU: 9 profil Vario, semuanya "Belum didukung". **Tambah** profil sendiri: muncul dan juga "Belum didukung".
-- [ ] **Status Fitur**: fitur terkunci/belum ada tampil tanpa tombol palsu; Flashing "Terkunci/Dinonaktifkan".
+- [ ] **Status Fitur**: setiap fitur berlabel IMPLEMENTED / SIMULASI / HARDWARE PENDING / UNSUPPORTED tanpa tombol palsu; Flashing UNSUPPORTED.
 
 **Koneksi (butuh perangkat keras)**
 - [ ] Adapter USB CDC-ACM: **Minta izin USB** → dialog sistem → **Hubungkan adapter** → status ADAPTER; byte masuk tampil di pemantau.
@@ -171,6 +209,21 @@ verifikasi, jadi kenaikan status dilakukan lewat perubahan kode yang ditinjau (l
 | Fase 4 | **Belum**; menunggu protokol dan hardware terverifikasi |
 
 
-## Catatan patch USB OTG (17 Desember 2026)
+## Catatan patch USB OTG (17 Desember 2026, dari pengguna)
 
-Driver CDC-ACM menghentikan pengiriman jika `bulkTransfer` menghasilkan 0 byte agar tidak terjadi loop tanpa kemajuan. Respons parsial positif ditangani dengan melanjutkan offset. Jika setup CDC-ACM gagal, interface yang telah berhasil diklaim dilepas dan koneksi ditutup. Respons `SET_LINE_CODING` harus sama dengan panjang konfigurasi 7 byte. Perubahan ini belum diuji pada adapter USB fisik dan tidak menambahkan protokol ECU.
+Driver CDC-ACM menghentikan pengiriman jika `bulkTransfer` menghasilkan 0 byte agar tidak terjadi loop tanpa kemajuan.
+Respons parsial positif ditangani dengan melanjutkan offset. Jika setup CDC-ACM gagal, interface yang telah berhasil
+diklaim dilepas dan koneksi ditutup. Respons `SET_LINE_CODING` harus sama dengan panjang konfigurasi 7 byte; baud rate
+nol atau negatif ditolak. Perubahan ini belum diuji pada adapter USB fisik dan tidak menambahkan protokol ECU.
+
+## Cakupan tambahan 0.2.0-fase2 (yang diverifikasi dan yang tidak)
+
+Diverifikasi dengan tes `:core` (174 lulus): seluruh logika baru (pilihan blok, salin/tempel, interpolasi, pemetaan
+sentuhan ke sel, penguji RPM, kanal live SIMULASI, kewajaran sensor, statistik/perbandingan/pemutar log, log
+komunikasi, papan fitur 4 status).
+
+**Tidak diverifikasi** (kode Compose/VM baru yang belum pernah dikompilasi dengan Android SDK dan belum pernah
+dijalankan di HP): `BlockGrid` (gestur geser blok), `RpmTesterScreen` (tachometer Canvas dan perulangan 20 Hz),
+`AnalysisScreen`, perubahan `MappingScreen`/`LiveScreen`/`ConnectionScreen`/`DashboardScreen`/`MainScreen`, dan
+tambahan `AppViewModel`. Gestur geser blok khususnya **wajib dicoba di HP**: logika pemetaan sentuhan sudah diuji,
+tetapi perilaku sentuhan Compose di perangkat nyata belum.

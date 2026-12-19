@@ -12,6 +12,15 @@ import com.ecustudio.core.table.SafetyAdvisor
 import com.ecustudio.core.table.SafetyWarning
 import java.util.Locale
 
+/** Isi papan klip: kotak persegi nilai (baris x kolom) yang disalin dari tabel. */
+class MapClipboard(val values: List<List<Double>>) {
+    init {
+        require(values.isNotEmpty() && values.all { it.size == values[0].size && it.isNotEmpty() }) { "Isi papan klip tidak valid." }
+    }
+    val rows: Int get() = values.size
+    val cols: Int get() = values[0].size
+}
+
 /**
  * Sesi penyuntingan satu tabel mapping: tabel, riwayat (undo/redo), pilihan sel, dan operasi edit.
  * Semua operasi mengembalikan [OpResult]; edit yang melanggar batas ditolak utuh (tidak ada perubahan sebagian).
@@ -24,6 +33,10 @@ class MapEditorSession(initial: MapTable, val origin: MapOrigin) {
     var savedId: Long? = null
 
     var selection: Set<Cell> = emptySet()
+        private set
+
+    /** Papan klip sesi ini; null bila belum ada yang disalin. */
+    var clipboard: MapClipboard? = null
         private set
 
     val table: MapTable get() = history.current
@@ -60,6 +73,51 @@ class MapEditorSession(initial: MapTable, val origin: MapOrigin) {
         return OpResult(true, "")
     }
 
+    /**
+     * Memilih kotak sel dari ([row0],[col0]) sampai ([row1],[col1]); urutan sudut bebas. Bila [additive] benar,
+     * kotak ditambahkan ke pilihan yang ada; bila tidak, menggantikannya. Dipakai untuk blok dengan geser jari
+     * maupun mode dua ketukan.
+     */
+    fun selectRect(row0: Int, col0: Int, row1: Int, col1: Int, additive: Boolean = false): OpResult {
+        if (!inBounds(row0, col0) || !inBounds(row1, col1)) return OpResult(false, "Blok di luar tabel.")
+        val box = buildSet {
+            for (r in minOf(row0, row1)..maxOf(row0, row1)) for (c in minOf(col0, col1)..maxOf(col0, col1)) add(Cell(r, c))
+        }
+        selection = if (additive) selection + box else box
+        return OpResult(true, "")
+    }
+
+    // Dasar pilihan untuk satu gerakan geser blok: kosong, atau pilihan lama bila mode "tambah".
+    private var blockBase: Set<Cell> = emptySet()
+
+    /**
+     * Memulai satu gerakan geser blok. Bila [additive] benar, pilihan yang ada dipertahankan dan blok
+     * ditambahkan di atasnya; bila tidak, blok menggantikan pilihan.
+     */
+    fun beginBlock(additive: Boolean) {
+        blockBase = if (additive) selection else emptySet()
+    }
+
+    /**
+     * Memperbarui blok dari sel awal ke sel jari saat ini. Selalu dihitung ulang dari dasar gerakan, sehingga
+     * menggeser balik mengecilkan blok (tidak hanya membesar).
+     */
+    fun dragBlock(row0: Int, col0: Int, row1: Int, col1: Int): OpResult {
+        if (!inBounds(row0, col0) || !inBounds(row1, col1)) return OpResult(false, "Blok di luar tabel.")
+        val box = buildSet {
+            for (r in minOf(row0, row1)..maxOf(row0, row1)) for (c in minOf(col0, col1)..maxOf(col0, col1)) add(Cell(r, c))
+        }
+        selection = blockBase + box
+        return OpResult(true, "")
+    }
+
+    /** Menukar pilihan: sel yang tidak terpilih menjadi terpilih dan sebaliknya. */
+    fun invertSelection(): OpResult {
+        val all = buildSet { for (r in 0 until table.rows) for (c in 0 until table.cols) add(Cell(r, c)) }
+        selection = all - selection
+        return OpResult(true, "")
+    }
+
     fun clearSelection(): OpResult {
         selection = emptySet()
         return OpResult(true, "")
@@ -93,6 +151,48 @@ class MapEditorSession(initial: MapTable, val origin: MapOrigin) {
     }
 
     fun smoothSelected(): OpResult = commit("Haluskan ${selection.size} sel") { table.smooth(selection) }
+
+    /** Mengembalikan sel terpilih ke nilai original (langkah baru, bisa di-undo). */
+    fun resetSelectedToOriginal(): OpResult = commit("Kembalikan ${selection.size} sel ke original") {
+        table.setCells(selection.associateWith { original[it.row, it.col] })
+    }
+
+    /** Interpolasi bilinear sel terpilih dari empat sudut kotak pilihan. */
+    fun interpolateSelected(): OpResult = commit("Interpolasi ${selection.size} sel") { table.interpolate(selection) }
+
+    // ----- papan klip -----
+
+    /** Menyalin kotak yang membungkus sel terpilih (nilai semua sel di dalam kotak). */
+    fun copySelection(): OpResult {
+        if (selection.isEmpty()) return OpResult(false, "Pilih satu atau beberapa sel terlebih dahulu.")
+        val r0 = selection.minOf { it.row }
+        val r1 = selection.maxOf { it.row }
+        val c0 = selection.minOf { it.col }
+        val c1 = selection.maxOf { it.col }
+        clipboard = MapClipboard((r0..r1).map { r -> (c0..c1).map { c -> table[r, c] } })
+        return OpResult(true, "Disalin ${r1 - r0 + 1}x${c1 - c0 + 1} sel.")
+    }
+
+    /**
+     * Menempel di pojok kiri-atas kotak pilihan. Papan klip 1x1 mengisi semua sel terpilih. Tempelan yang
+     * melewati tepi tabel atau berisi nilai di luar batas DITOLAK utuh (tidak ada perubahan sebagian).
+     */
+    fun paste(): OpResult {
+        val clip = clipboard ?: return OpResult(false, "Papan klip kosong. Salin dulu.")
+        if (selection.isEmpty()) return OpResult(false, "Pilih sel tujuan terlebih dahulu.")
+        if (clip.rows == 1 && clip.cols == 1) {
+            val v = clip.values[0][0]
+            return commit("Tempel ${fmt(v)} pada ${selection.size} sel") { table.setCells(selection.associateWith { v }) }
+        }
+        val r0 = selection.minOf { it.row }
+        val c0 = selection.minOf { it.col }
+        if (r0 + clip.rows > table.rows || c0 + clip.cols > table.cols) {
+            return OpResult(false, "Tempelan ${clip.rows}x${clip.cols} melewati tepi tabel dari sel (${r0 + 1}, ${c0 + 1}).")
+        }
+        val values = LinkedHashMap<Cell, Double>()
+        for (r in 0 until clip.rows) for (c in 0 until clip.cols) values[Cell(r0 + r, c0 + c)] = clip.values[r][c]
+        return commit("Tempel ${clip.rows}x${clip.cols} di (${r0 + 1}, ${c0 + 1})") { table.setCells(values) }
+    }
 
     // ----- riwayat -----
 

@@ -21,6 +21,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
@@ -62,6 +63,10 @@ fun ConnectionScreen(vm: AppViewModel) {
                     modifier = Modifier.weight(1f)
                 ) { Text("Putuskan") }
             }
+            OutlinedButton(
+                onClick = { vm.reconnectLast() },
+                enabled = vm.canReconnect && !busy
+            ) { Text("Sambungkan ulang adapter terakhir") }
             Dim("Mode SIMULASI dan koneksi adapter tidak bisa aktif bersamaan; keduanya selalu ditandai berbeda.")
             if (busy) Dim("Memproses…")
         }
@@ -143,6 +148,8 @@ fun ConnectionScreen(vm: AppViewModel) {
             }
         }
 
+        CommLogPanel(vm)
+
         Panel("Hubungkan ke ECU") {
             val profile = vm.selectedProfile
             val gate = FeatureGate.check(profile, Feature.HW_READ)
@@ -195,6 +202,41 @@ private fun AdapterRow(
             } else {
                 Button(onClick = onConnect, enabled = connectable && !busy) { Text("Hubungkan adapter") }
             }
+        }
+    }
+}
+
+@Composable
+private fun CommLogPanel(vm: AppViewModel) {
+    @Suppress("UNUSED_VARIABLE")
+    val rev = vm.commRev
+    val events = vm.commLog.events
+    val fmt = remember { java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.ROOT) }
+    Panel("Log komunikasi (${events.size})") {
+        Dim(
+            "Kejadian jalur adapter: izin, koneksi, putus, dan error baca. Tidak memuat data ECU " +
+                "karena belum ada protokol ECU yang diimplementasikan."
+        )
+        if (events.isEmpty()) {
+            Dim("Belum ada kejadian.")
+        } else {
+            for (e in events.takeLast(12).reversed()) {
+                Text(
+                    "${fmt.format(java.util.Date(e.timeMs))} ${e.level.label} ${e.message}",
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 11.sp,
+                    color = when (e.level) {
+                        com.ecustudio.core.comm.CommLevel.ERROR -> Ecu.Red
+                        com.ecustudio.core.comm.CommLevel.WARN -> Ecu.Amber
+                        com.ecustudio.core.comm.CommLevel.INFO -> MaterialTheme.colorScheme.onSurface
+                    }
+                )
+            }
+            if (events.size > 12) Dim("Menampilkan 12 kejadian terbaru; ekspor untuk semuanya.")
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { vm.exportCommLog() }, enabled = events.isNotEmpty()) { Text("Ekspor") }
+            OutlinedButton(onClick = { vm.clearCommLog() }, enabled = events.isNotEmpty()) { Text("Bersihkan") }
         }
     }
 }

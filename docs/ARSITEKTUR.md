@@ -20,7 +20,7 @@ fitur baru boleh ditambahkan. Status uji ada di [VERIFIKASI.md](VERIFIKASI.md).
 
 ```
 ┌──────────────────────────── :app (Android) ────────────────────────────┐
-│  ui/  (Compose, 8 layar)                                                │
+│  ui/  (Compose, 10 layar)                                                │
 │    │                                                                    │
 │  AppViewModel  ──►  data/ (Room: profil, verifikasi, mapping tersimpan) │
 │    │           ──►  comm/ (driver USB CDC-ACM, Bluetooth SPP, pemindai) │
@@ -41,22 +41,23 @@ Pemetaan ke pemisahan komponen pada spesifikasi proyek:
 | Mapping Engine | `core/.../table`, `history`, `session`, `codec` |
 | Communication Engine | `core/.../comm` + `app/.../comm` |
 | File Management | `core/.../files`, `checksum` |
-| Diagnostic Engine | **Belum ada.** DTC Scanner terkunci dan belum punya kode; butuh protokol terverifikasi. |
+| Diagnostic Engine | **Sebagian.** Log komunikasi jalur adapter (`CommLog`) dan kewajaran sensor (`SensorCheck`) ada; DTC Scanner dan identifikasi ECU belum punya kode (butuh protokol terverifikasi). |
 
 ### Paket `:core`
 
 | Paket | Isi |
 |---|---|
 | `profile` | `EcuProfile`, `ParameterDef`, `VerificationRecord`, `CompatibilityStatus`, `Feature`, `FeatureGate`, `BuildPolicy`, `ProfileRegistry`, `VarioCatalog` (9 profil), `FeatureBoard` |
-| `table` | `MapTable` (tak-berubah, validasi batas, interpolasi bilinear), `SafetyAdvisor`, `MapDiff`, `Curve1D` |
+| `table` | `MapTable` (tak-berubah, validasi batas, interpolasi bilinear, `setCells`, `interpolate`), `SafetyAdvisor`, `MapDiff`, `Curve1D`, `GridGeometry`/`GridHit` (pemetaan sentuhan ke sel) |
 | `history` | `MapHistory`: undo/redo dan daftar versi |
 | `codec` | `MapCodec`: format `.ecumap` milik aplikasi |
-| `session` | `MapEditorSession`, `CurveEditorSession`, `LiveBuffer` |
+| `session` | `MapEditorSession` (pilihan blok, salin/tempel, reset sel, interpolasi), `CurveEditorSession`, `LiveBuffer` |
 | `files` | `EcuFileManager`, `FileCompatibility`, `EcuFileEditor`, `HexDump` |
 | `checksum` | `Checksums` (SUM8, SUM16, XOR8, CRC16-CCITT-FALSE, CRC32), `Hashing` (SHA-256) |
-| `comm` | `Transport`, `AdapterDriver`, `ProtocolAdapter`, `ConnectionManager`, `SessionMode` |
-| `sim` | `Simulation` (tabel dan file SIMULASI), `SimLive` (kanal rpm, tps, afr, ect, batt) |
-| `log` | `LiveDataLogger` (CSV dengan header mode) |
+| `comm` | `Transport`, `AdapterDriver`, `ProtocolAdapter`, `ConnectionManager`, `SessionMode`, `CommLog` |
+| `sim` | `Simulation` (tabel dan file SIMULASI), `SimLive` (11 kanal), `SensorCheck`/`SensorStatus` |
+| `rpm` | `RpmTester` (penguji RPM SIMULASI), `ActualRpm` (RPM ECU: selalu tidak tersedia), `RpmSource` |
+| `log` | `LiveDataLogger`/`LiveDataLogReader` (CSV dengan header mode), `LogAnalysis` (statistik, perbandingan, nilai-terhadap-RPM), `LogPlayer` (putar ulang), `AnalysisReport` |
 
 Algoritma checksum di atas adalah algoritma generik. Aplikasi **tidak** mengklaim ECU Honda memakai salah satunya;
 pemilihan algoritma, rentang, dan lokasi penyimpanan baru berlaku bila sebuah profil memuat `ChecksumSpec`
@@ -165,9 +166,27 @@ sha256: <SHA-256 dari semua baris sebelumnya>
   - `SharedPreferences` `ecu_studio`: `disclaimer_ok`, `selected_profile`, `idle_values`.
 - **Impor/ekspor** memakai Storage Access Framework (`OpenDocument` / `CreateDocument`), tanpa izin penyimpanan.
 - **Izin:** `BLUETOOTH_CONNECT` diminta saat dibutuhkan (Android 12+), izin USB lewat dialog sistem.
-- **Navigasi:** state-based (`Route`), 8 layar: Dasbor, Mapping, Idle, File, Koneksi, ECU, Live, Status Fitur.
-  Bilah bawah memuat 5 tab; ECU, Live, dan Status Fitur dibuka dari Dasbor.
+- **Navigasi:** state-based (`Route`), 10 layar: Dasbor, Mapping, Idle, File, Koneksi, ECU, Live, Status Fitur,
+  RPM Tester, Analisis Log. Bilah bawah memuat 5 tab (Dasbor, Mapping, RPM, Live, Koneksi); Idle, File, Database ECU,
+  Status Fitur, dan Analisis Log dibuka dari ubin Dasbor (Analisis Log juga dari layar Live).
 - **Grafik:** heatmap, grafik 2D, dan permukaan 3D digambar dengan `Canvas` Compose (tanpa library 3D).
+
+### Pemilihan sel di layar HP (0.2.0)
+
+Tiga mode di `TableTab`: **Ketuk** (toggle per sel), **Rentang** (dua ketukan sudut; tabel boleh digulir di antaranya),
+dan **Geser blok** (`BlockGrid`). `BlockGrid` memaskan tabel ke lebar layar (tanpa gulir mendatar, karena gulir
+berebut gerakan dengan geser) dan memegang satu penangan sentuhan (`awaitEachGesture`) yang membaca posisi sentuh-awal
+sebenarnya (tanpa "slop" sentuh-geser, sehingga sel awal tidak meleset). Pemetaan piksel → sel dihitung `GridGeometry`
+di `:core` (diuji). Logika "dasar blok" (`beginBlock`/`dragBlock`) juga di `:core`, sehingga menggeser balik
+mengecilkan blok dan mode "tambah" mempertahankan pilihan lama. `GridGeometry` diingat (`remember`) agar tidak
+memulai ulang penangan sentuhan di tengah geseran.
+
+### RPM Tester dan RPM ECU
+
+`RpmTester` deterministik (`step(dtMs)`); `AppViewModel` menjalankan perulangan 50 ms saat Start dan menghentikannya
+saat Stop, Reset, atau meninggalkan layar. RPM ECU asli ditangani terpisah oleh `ActualRpm.status(profil)` yang saat ini
+**selalu** `Unavailable` (`BuildPolicy.ECU_LIVE_READ_IMPLEMENTED = false`). Tidak ada jalur kode yang menaruh angka
+simulasi ke panel RPM ECU.
 
 ## 8. Titik perluasan
 

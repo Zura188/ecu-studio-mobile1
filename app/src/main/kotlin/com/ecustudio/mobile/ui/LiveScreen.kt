@@ -33,9 +33,11 @@ import androidx.compose.ui.unit.sp
 import com.ecustudio.core.comm.SessionMode
 import com.ecustudio.core.profile.Feature
 import com.ecustudio.core.profile.FeatureGate
+import com.ecustudio.core.sim.SensorStatus
 import com.ecustudio.core.sim.SimLive
 import com.ecustudio.core.sim.Simulation
 import com.ecustudio.mobile.AppViewModel
+import com.ecustudio.mobile.Route
 import java.io.File
 
 @Composable
@@ -69,6 +71,13 @@ private fun NoLiveSource(vm: AppViewModel, mode: SessionMode) {
                 "Grafik di bawah hanya muncul pada mode SIMULASI dan selalu berlabel SIMULASI."
         )
         if (!gate.allowed) Dim("Syarat profil: ${gate.reason}")
+        Dim("Parameter ECU asli saat ini (semuanya tidak tersedia, tidak ada angka yang dikarang):")
+        for (ch in SimLive.channels) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("${ch.label} [${ch.unit}]", fontFamily = FontFamily.Monospace, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface)
+                Text("tidak tersedia", fontFamily = FontFamily.Monospace, fontSize = 12.sp, color = Ecu.TextDim)
+            }
+        }
         if (mode == SessionMode.NONE) {
             Button(onClick = { vm.startSimulation() }, enabled = !vm.busy) { Text("Mulai SIMULASI") }
         } else {
@@ -133,6 +142,42 @@ private fun LiveContent(vm: AppViewModel, @Suppress("UNUSED_PARAMETER") rev: Int
             fixedMax = 16.0
         )
     }
+    Panel("MAP kPa (SIMULASI)") {
+        LineChart(
+            series = listOf(ChartSeries("MAP", buffer.series("map"), Ecu.Green)),
+            height = 120.dp,
+            xStartLabel = "terlama",
+            xEndLabel = "terbaru",
+            fixedMin = 0.0,
+            fixedMax = 110.0
+        )
+    }
+    Panel("Injector duty % (SIMULASI)") {
+        LineChart(
+            series = listOf(ChartSeries("Duty", buffer.series("inj_duty"), Ecu.Red)),
+            height = 120.dp,
+            xStartLabel = "terlama",
+            xEndLabel = "terbaru",
+            fixedMin = 0.0,
+            fixedMax = 100.0
+        )
+    }
+
+    Panel("Status sensor (SIMULASI)") {
+        Dim("Penilaian kewajaran nilai dari rentang fisik umum, bukan batas sensor/ECU tertentu.")
+        if (latest == null) {
+            Dim("Menunggu sampel pertama.")
+        } else {
+            val status = SimLive.sensorStatus(latest)
+            for (ch in SimLive.channels) {
+                val st = status.getValue(ch.id)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(ch.label, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface)
+                    Tag(st.label, if (st == SensorStatus.OK) Ecu.Green else if (st == SensorStatus.OUT_OF_RANGE) Ecu.Red else Ecu.TextDim)
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -157,8 +202,8 @@ private fun Gauge(label: String, value: String, unit: String, color: Color, modi
 }
 
 private fun decimalsFor(channelId: String): Int = when (channelId) {
-    "rpm" -> 0
-    "afr", "batt" -> 2
+    "rpm", "load" -> 0
+    "afr", "batt", "inj_pw" -> 2
     else -> 1
 }
 
@@ -166,6 +211,8 @@ private fun colorFor(channelId: String): Color = when (channelId) {
     "rpm" -> Ecu.Cyan
     "tps" -> Ecu.Blue
     "afr" -> Ecu.Amber
+    "map" -> Ecu.Green
+    "inj_pw", "inj_duty" -> Ecu.Red
     else -> Ecu.Text
 }
 
@@ -195,6 +242,7 @@ private fun LogPanel(vm: AppViewModel, @Suppress("UNUSED_PARAMETER") rev: Int) {
             Button(onClick = { vm.startLogging() }, enabled = inSimulation) { Text("Mulai merekam (SIMULASI)") }
         }
         Dim("Header setiap file log mencatat mode (# mode=SIMULASI) agar tidak tertukar dengan data ECU asli.")
+        OutlinedButton(onClick = { vm.route = Route.ANALYSIS }) { Text("Analisis, putar ulang & bandingkan log") }
 
         // Ukuran file dihitung sekali per perubahan daftar, bukan di setiap pembaruan 10 Hz.
         val items = remember(vm.logFiles) { vm.logFiles.map { it to it.length() } }

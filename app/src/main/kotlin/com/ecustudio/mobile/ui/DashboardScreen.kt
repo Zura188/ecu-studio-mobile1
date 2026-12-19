@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -80,8 +81,16 @@ fun DashboardScreen(vm: AppViewModel) {
                 Tile("Live & Log", "Data langsung · CSV") { vm.route = Route.LIVE }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Tile("RPM Tester", "Tachometer · SIMULASI") { vm.route = Route.RPM }
                 Tile("Koneksi", "USB OTG · Bluetooth") { vm.route = Route.CONNECTION }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Tile("Analisis Log", "Putar ulang · bandingkan") { vm.route = Route.ANALYSIS }
+                Tile("Database ECU", "Profil · verifikasi") { vm.route = Route.ECU }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Tile("Status Fitur", "Apa yang sudah jalan") { vm.route = Route.FEATURES }
+                Spacer(Modifier.weight(1f))
             }
         }
 

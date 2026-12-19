@@ -3,7 +3,7 @@
 Aplikasi Android **native** (Kotlin, Jetpack Compose, Room) untuk menganalisis dan menyetel ECU motor injeksi,
 dimulai dari Honda Vario. Dirancang agar kelak bisa terhubung ke ECU asli lewat USB OTG atau Bluetooth.
 
-> **Status: Fase 1 (fondasi). Versi ini BELUM bisa membaca atau menulis ECU asli.**
+> **Status: 0.2.0-fase2 (fondasi + alat analisis). Versi ini BELUM bisa membaca atau menulis ECU asli.**
 >
 > - Belum ada satu pun ECU yang terverifikasi, jadi semua profil Honda Vario berstatus **"Belum didukung"**.
 > - Flashing dinonaktifkan di level kode (`BuildPolicy.FLASHING_IMPLEMENTED = false`).
@@ -20,23 +20,25 @@ dimulai dari Honda Vario. Dirancang agar kelak bisa terhubung ke ECU asli lewat 
 | File manager | Impor file ECU, simpan **original hanya-baca bernama SHA-256**, salinan kerja, pulihkan, verifikasi integritas, ekspor. |
 | ECU File Reader | Tampilan hex + ASCII dengan navigasi offset. |
 | ECU File Editor | Edit byte pada salinan kerja, checksum dihitung ulang otomatis. **Terkunci** sampai profil `File terverifikasi`. |
-| Mapping editor | Tabel RPM × beban: pilih sel/baris/kolom, tambah/kurangi/atur/haluskan, batas nilai (di luar batas ditolak, tidak dipotong diam-diam), undo/redo, riwayat, bandingkan before/after, ekspor/impor `.ecumap`, simpan di perangkat. |
+| Mapping editor | Tabel RPM × beban: pilih sel (ketuk), **blok dengan dua ketukan (Rentang) atau geser jari (Geser blok)**, baris/kolom/semua/balik pilihan; tambah/kurangi/persen/angka pasti, haluskan, **interpolasi**, **salin/tempel blok**, **reset sel terpilih**; batas nilai (di luar batas ditolak, tidak dipotong diam-diam), undo/redo, riwayat, bandingkan before/after, ekspor/impor `.ecumap`, simpan di perangkat. |
+| RPM Tester + Tachometer | Tachometer melingkar, angka digital, Start/Stop/Reset, target, laju naik/turun, limiter penahan, uji sapuan, riwayat. **Semua SIMULASI**; panel RPM ECU terpisah dan selalu "tidak tersedia". |
+| Analisis Log | Putar ulang log berskala waktu, statistik kanal, nilai terhadap RPM, bandingkan dua log, catatan uji, ekspor laporan teks. Bukan dyno; tidak ada klaim daya. |
 | Peringatan keselamatan | Heuristik umum: avans pengapian tinggi, campuran kurus, lompatan tajam antar sel (risiko knocking/overheating/kerusakan mesin). Ini bukan batas pabrikan. |
 | Visualisasi | Heatmap interaktif, grafik 2D, permukaan 3D (digambar dengan Canvas, tanpa library 3D). |
 | Idle tuning | Kurva target RPM idle terhadap suhu mesin, dengan peringatan lompatan. |
-| Simulator | Live data SIMULASI + logger CSV. Header setiap log mencatat mode (`SIMULASI`/`ECU`). |
-| Koneksi | USB OTG (CDC-ACM standar) dan Bluetooth Classic SPP, lewat sistem driver modular. Hanya **jalur adapter** + pemantau byte masuk hanya-baca. Tidak ada fungsi kirim data bebas. |
-| Status fitur | Layar yang menampilkan jujur apa yang tersedia, terkunci, atau belum diimplementasikan. |
+| Simulator | Live data SIMULASI 11 kanal (RPM, TPS, MAP, IAT, ECT, AFR, aki, injector PW/duty, pengapian, beban) + status kewajaran sensor + logger CSV. Header setiap log mencatat mode (`SIMULASI`/`ECU`). |
+| Koneksi | USB OTG (CDC-ACM standar) dan Bluetooth Classic SPP, lewat sistem driver modular. Hanya **jalur adapter** + pemantau byte masuk hanya-baca + log komunikasi + sambung ulang. Tidak ada fungsi kirim data bebas. Belum diuji pada adapter fisik. |
+| Status fitur | Layar yang menampilkan jujur status tiap fitur: IMPLEMENTED / SIMULASI / HARDWARE PENDING / UNSUPPORTED ([docs/FITUR.md](docs/FITUR.md)). |
 
 ## Yang terkunci atau belum ada
 
 | Fitur | Status | Alasan |
 |---|---|---|
-| ECU Identification / Scanner, Live Data ECU asli, DTC Scanner | Terkunci | Butuh profil `Baca hardware terverifikasi` **dan** protocol adapter terverifikasi (saat ini 0). |
-| IACV/ISC, Injector, TPS, RPM Limiter | Belum diimplementasikan | Butuh definisi parameter ECU terverifikasi (alamat, satuan). Belum ada untuk profil mana pun. |
-| ECU Flashing | Dinonaktifkan | Menunggu protokol, checksum, dan uji hardware terverifikasi. |
-| Bluetooth LE | Belum ada driver | Tiap adapter BLE memakai UUID layanan sendiri; tidak boleh diasumsikan. |
-| Adapter berchip FTDI / CH34x / CP210x | Belum ada driver | Butuh driver khusus. Adapter ini tampil di daftar dengan catatan "driver belum tersedia". |
+| ECU Identification / Scanner, Live Data ECU asli, DTC Scanner, RPM ECU | HARDWARE PENDING | Butuh profil `Baca hardware terverifikasi` **dan** protocol adapter terverifikasi (saat ini 0). |
+| IACV/ISC, Injector, TPS, RPM Limiter, Acceleration Enrichment, Decel Fuel Cut, Temperature Correction, Sensor Calibration | HARDWARE PENDING | Butuh definisi parameter ECU terverifikasi (alamat, satuan). Belum ada untuk profil mana pun. |
+| ECU Flashing | UNSUPPORTED (dinonaktifkan) | Menunggu protokol, checksum, dan uji hardware terverifikasi. |
+| Bluetooth LE | UNSUPPORTED (belum ada driver) | Tiap adapter BLE memakai UUID layanan sendiri; tidak boleh diasumsikan. |
+| Adapter berchip FTDI / CH34x / CP210x | UNSUPPORTED (belum ada driver) | Butuh driver khusus. Adapter ini tampil di daftar dengan catatan "driver belum tersedia". |
 
 ## Membangun APK
 
@@ -57,9 +59,9 @@ cara memasang di HP: [docs/INSTALASI.md](docs/INSTALASI.md).
 Dari HP dengan Termux:
 ```
 pkg install git unzip
-unzip ECU-Studio-Mobile-Fase1.zip && cd ecu-studio-mobile
+unzip ECU-Studio-Mobile-Fase2.zip && cd ecu-studio-mobile
 git config --global user.name "Nama Anda" && git config --global user.email "email@anda"
-git init -b main && git add . && git commit -m "ECU Studio Mobile fase 1"
+git init -b main && git add . && git commit -m "ECU Studio Mobile 0.2.0"
 git remote add origin https://github.com/AKUN/REPO.git
 git push -u origin main        # kata sandi = Personal Access Token GitHub
 ```
@@ -94,27 +96,28 @@ Untuk memakai kompilator tertentu: `KOTLINC=/jalur/ke/kotlinc ./tools/local-test
 
 1. Buka aplikasi dan baca peringatan keselamatan, lalu **Saya mengerti**.
 2. **Koneksi → Mulai SIMULASI**. Banner kuning "SIMULASI" harus tampil.
-3. **Dasbor → Live & Log**: lihat gauge dan grafik. Tekan *Mulai merekam (SIMULASI)*, tunggu beberapa detik, *Berhenti merekam*, lalu *Ekspor* CSV.
-4. **Mapping → Buka tabel SIMULASI → Fuel**: pilih sel, ubah nilainya. Titik amber menandai sel yang berubah dan peringatan keselamatan muncul untuk perubahan ekstrem. Coba tab 2D, 3D, Bandingkan, Riwayat, lalu *Simpan*.
-5. **Idle**: ubah satu titik kurva, lalu coba undo.
-6. **File → Buat file SIMULASI**: lihat hex, buat salinan kerja. Edit byte akan **terkunci** karena profil belum terverifikasi; itu perilaku yang benar.
+3. Tab **Live**: lihat 11 gauge, status sensor, dan grafik. Tekan *Mulai merekam (SIMULASI)*, tunggu beberapa detik, *Berhenti merekam*, lalu *Ekspor* CSV atau buka **Analisis, putar ulang & bandingkan log**.
+4. **Mapping → Buka tabel SIMULASI → Fuel**: coba tiga mode pilihan (Ketuk, Rentang, Geser blok), ubah nilai blok, salin/tempel, interpolasi. Titik amber menandai sel yang berubah dan peringatan keselamatan muncul untuk perubahan ekstrem. Coba tab 2D, 3D, Bandingkan, Riwayat, lalu *Simpan*.
+4b. Tab **RPM**: Start, atur target dan limiter, coba uji sapuan; perhatikan panel RPM ECU "tidak tersedia".
+5. **Dasbor → Idle**: ubah satu titik kurva, lalu coba undo.
+6. **Dasbor → File → Buat file SIMULASI**: lihat hex, buat salinan kerja. Edit byte akan **terkunci** karena profil belum terverifikasi; itu perilaku yang benar.
 7. **Koneksi** dengan adapter USB OTG CDC-ACM atau Bluetooth yang sudah dipasangkan: minta izin, hubungkan, lihat byte masuk. "Hubungkan ke ECU" akan menolak karena belum ada protokol terverifikasi.
 
-Daftar periksa lengkap ada di [docs/VERIFIKASI.md](docs/VERIFIKASI.md).
+Daftar periksa lengkap ada di [docs/VERIFIKASI.md](docs/VERIFIKASI.md); cara menjalankan tes di [docs/TESTING.md](docs/TESTING.md); dukungan hardware di [docs/HARDWARE_SUPPORT.md](docs/HARDWARE_SUPPORT.md).
 
 ## Struktur proyek
 
 ```
 ecu-studio-mobile/
 ├─ core/                   Kotlin/JVM murni (tanpa Android): semua logika yang bisa diuji tanpa perangkat
-│  └─ src/main, src/test   checksum, profile, table, history, codec, files, comm, sim, log, session
+│  └─ src/main, src/test   checksum, profile, table, history, codec, files, comm, sim, log, session, rpm
 ├─ app/                    Aplikasi Android (Compose, Room, USB/Bluetooth)
 │  └─ src/main/kotlin/com/ecustudio/mobile/
 │     ├─ AppViewModel.kt   state + operasi (IO di thread terpisah)
 │     ├─ data/             Room: entitas, DAO, repositori profil
 │     ├─ comm/             driver USB CDC-ACM, Bluetooth SPP, pemindai adapter
-│     └─ ui/               tema, komponen, grafik, dan 8 layar
-├─ docs/                   ARSITEKTUR.md, VERIFIKASI.md, INSTALASI.md, DAFTAR_BUG_DAN_FITUR.md
+│     └─ ui/               tema, komponen, grafik, dan 10 layar
+├─ docs/                   ARSITEKTUR, FITUR, HARDWARE_SUPPORT, TESTING, VERIFIKASI, INSTALASI, AUDIT_FASE1, DAFTAR_BUG_DAN_FITUR (.md)
 ├─ CHANGELOG.md            riwayat perubahan
 ├─ tools/local-test/       runner tes tanpa Gradle
 └─ .github/workflows/      CI: tes core + APK debug

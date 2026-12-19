@@ -44,11 +44,12 @@ import com.ecustudio.mobile.Route
 
 private class NavItem(val route: Route, val label: String, val icon: ImageVector)
 
+// Lima tab di bilah bawah (batas Material). Idle, File, Database ECU, dan Status Fitur dibuka dari menu Dasbor.
 private val navItems = listOf(
     NavItem(Route.DASHBOARD, "Dasbor", Icons.Default.Home),
     NavItem(Route.MAPPING, "Mapping", Icons.Default.Build),
-    NavItem(Route.IDLE, "Idle", Icons.Default.Refresh),
-    NavItem(Route.FILES, "File", Icons.AutoMirrored.Filled.List),
+    NavItem(Route.RPM, "RPM", Icons.Default.Refresh),
+    NavItem(Route.LIVE, "Live", Icons.AutoMirrored.Filled.List),
     NavItem(Route.CONNECTION, "Koneksi", Icons.Default.Settings)
 )
 
@@ -72,7 +73,8 @@ fun MainScreen(vm: AppViewModel = viewModel()) {
 
     // Layar yang dibuka dari Dasbor ditandai sebagai bagian dari tab Dasbor.
     val highlighted = when (vm.route) {
-        Route.ECU, Route.LIVE, Route.FEATURES -> Route.DASHBOARD
+        Route.ECU, Route.IDLE, Route.FILES, Route.FEATURES -> Route.DASHBOARD
+        Route.ANALYSIS -> Route.LIVE
         else -> vm.route
     }
 
@@ -106,6 +108,8 @@ fun MainScreen(vm: AppViewModel = viewModel()) {
                     Route.IDLE -> IdleScreen(vm)
                     Route.FILES -> FilesScreen(vm)
                     Route.CONNECTION -> ConnectionScreen(vm)
+                    Route.RPM -> RpmTesterScreen(vm)
+                    Route.ANALYSIS -> AnalysisScreen(vm)
                     Route.ECU -> EcuScreen(vm)
                     Route.LIVE -> LiveScreen(vm)
                     Route.FEATURES -> FeaturesScreen(vm)
